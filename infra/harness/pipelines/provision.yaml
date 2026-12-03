@@ -1,0 +1,161 @@
+# SurgeRunner: setup steps 3 to 8 (infra/MANUAL_SETUP.md) from Harness, by
+# deploying infra/bicep/azure.bicep into an existing resource group. It previews
+# the change (what-if), waits for an approval, then deploys. Run it by hand, for
+# the install and after a template change. Steps 1, 9 and the deploy identity
+# need a Global Administrator and stay outside Harness: infra/harness/README.md.
+# Harness's own ARM step takes JSON templates only, so this runs the Azure CLI.
+pipeline:
+  name: SurgeRunner provision
+  identifier: surgerunner_provision
+  orgIdentifier: default            # change both to your Harness org and project
+  projectIdentifier: SurgeRunner
+  tags: {}
+  properties:
+    ci:
+      codebase:
+        connectorRef: surgerunner_github
+        build: <+input>
+  variables:
+    - name: resourceGroup
+      type: String
+      value: rg-surgerunner
+    - name: azureTenantId
+      type: String
+      value: 00000000-0000-0000-0000-000000000000
+    - name: azureSubscriptionId
+      type: String
+      value: 00000000-0000-0000-0000-000000000000
+    - name: provisionClientId
+      type: String
+      description: Application (client) ID of SurgeRunner Harness provision
+      value: 00000000-0000-0000-0000-000000000000
+    - name: clientId
+      type: String
+      description: Application (client) ID of the SurgeRunner sign-in app (setup step 1)
+      value: 00000000-0000-0000-0000-000000000000
+    - name: adminGroupId
+      type: String
+      description: Object ID of the admin group (setup step 1)
+      value: 00000000-0000-0000-0000-000000000000
+    - name: planSku
+      type: String
+      value: P1v3
+    - name: appRegistrationSites
+      type: String
+      description: JSON list of sites signed in as an app registration (MANUAL_SETUP.md 9a), for example ["dev"]
+      value: "[]"
+  stages:
+    - stage:
+        name: Preview
+        identifier: preview
+        type: CI
+        spec:
+          cloneCodebase: true
+          caching:
+            enabled: false
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: What-if
+                  identifier: what_if
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: mcr.microsoft.com/azure-cli:2.67.0
+                    shell: Bash
+                    envVariables:
+                      RESOURCE_GROUP: <+pipeline.variables.resourceGroup>
+                      AZURE_TENANT_ID: <+pipeline.variables.azureTenantId>
+                      AZURE_SUBSCRIPTION_ID: <+pipeline.variables.azureSubscriptionId>
+                      AZURE_CLIENT_ID: <+pipeline.variables.provisionClientId>
+                      AZURE_CERT_B64: <+secrets.getValue("surgerunner_provision_cert")>
+                      SIGNIN_CLIENT_ID: <+pipeline.variables.clientId>
+                      ADMIN_GROUP_ID: <+pipeline.variables.adminGroupId>
+                      PLAN_SKU: <+pipeline.variables.planSku>
+                      APP_REGISTRATION_SITES: <+pipeline.variables.appRegistrationSites>
+                    command: |
+                      set -euo pipefail
+                      cert=$(mktemp); trap 'rm -f "$cert"' EXIT
+                      printf '%s' "$AZURE_CERT_B64" | base64 -d > "$cert"
+                      az login --service-principal --username "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" --certificate "$cert" --output none
+                      rm -f "$cert"
+                      az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+                      az bicep install
+                      az deployment group what-if -g "$RESOURCE_GROUP" -n surgerunner-azure -f infra/bicep/azure.bicep \
+                        -p clientId="$SIGNIN_CLIENT_ID" adminGroupId="$ADMIN_GROUP_ID" planSku="$PLAN_SKU" \
+                           appRegistrationSites="$APP_REGISTRATION_SITES"
+                  timeout: 20m
+    - stage:
+        name: Approve
+        identifier: approve
+        type: Approval
+        spec:
+          execution:
+            steps:
+              - step:
+                  type: HarnessApproval
+                  name: Approve the change
+                  identifier: approve_change
+                  timeout: 1d
+                  spec:
+                    approvalMessage: Read the what-if list in the Preview stage. Expect changes on the sites and nothing created except what is missing; a new plan, storage account or Cosmos account means a name is wrong, so reject.
+                    includePipelineExecutionHistory: true
+                    approvers:
+                      userGroups:
+                        - _project_all_users
+                      minimumCount: 1
+                      disallowPipelineExecutor: false
+                    approverInputs: []
+    - stage:
+        name: Deploy
+        identifier: deploy
+        type: CI
+        spec:
+          cloneCodebase: true
+          caching:
+            enabled: false
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Deploy azure.bicep
+                  identifier: deploy_bicep
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: mcr.microsoft.com/azure-cli:2.67.0
+                    shell: Bash
+                    envVariables:
+                      RESOURCE_GROUP: <+pipeline.variables.resourceGroup>
+                      AZURE_TENANT_ID: <+pipeline.variables.azureTenantId>
+                      AZURE_SUBSCRIPTION_ID: <+pipeline.variables.azureSubscriptionId>
+                      AZURE_CLIENT_ID: <+pipeline.variables.provisionClientId>
+                      AZURE_CERT_B64: <+secrets.getValue("surgerunner_provision_cert")>
+                      SIGNIN_CLIENT_ID: <+pipeline.variables.clientId>
+                      ADMIN_GROUP_ID: <+pipeline.variables.adminGroupId>
+                      PLAN_SKU: <+pipeline.variables.planSku>
+                      APP_REGISTRATION_SITES: <+pipeline.variables.appRegistrationSites>
+                    command: |
+                      set -euo pipefail
+                      cert=$(mktemp); trap 'rm -f "$cert"' EXIT
+                      printf '%s' "$AZURE_CERT_B64" | base64 -d > "$cert"
+                      az login --service-principal --username "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" --certificate "$cert" --output none
+                      rm -f "$cert"
+                      az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+                      az bicep install
+                      az deployment group create -g "$RESOURCE_GROUP" -n surgerunner-azure -f infra/bicep/azure.bicep \
+                        -p clientId="$SIGNIN_CLIENT_ID" adminGroupId="$ADMIN_GROUP_ID" planSku="$PLAN_SKU" \
+                           appRegistrationSites="$APP_REGISTRATION_SITES" --output none
+                      az deployment group show -g "$RESOURCE_GROUP" -n surgerunner-azure --query properties.outputs -o table
+                  timeout: 45m

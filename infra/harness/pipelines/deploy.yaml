@@ -1,0 +1,137 @@
+# SurgeRunner: build, test and deploy one slot from Harness.
+# The Harness twin of .github/workflows/deploy-dev.yml and deploy-staging.yml:
+# the same build, the same zip, the same readiness wait. Triggers (../triggers/)
+# start it with slot dev on a push to develop and slot staging on a push to main;
+# a manual run asks for the branch and the slot and refuses any other pairing.
+# Production is never deployed here: swap-prod.yaml swaps staging into it.
+# Setup and sign-in: infra/harness/README.md.
+pipeline:
+  name: SurgeRunner deploy
+  identifier: surgerunner_deploy
+  orgIdentifier: default            # change both to your Harness org and project
+  projectIdentifier: SurgeRunner
+  tags: {}
+  properties:
+    ci:
+      codebase:
+        connectorRef: surgerunner_github
+        build: <+input>
+  variables:
+    - name: slot
+      type: String
+      description: dev (from develop) or staging (from main)
+      required: true
+      value: <+input>.allowedValues(dev,staging)
+    - name: appName
+      type: String
+      value: surgerunner-contoso
+    - name: resourceGroup
+      type: String
+      value: rg-surgerunner
+    - name: azureTenantId
+      type: String
+      value: 00000000-0000-0000-0000-000000000000
+    - name: azureSubscriptionId
+      type: String
+      value: 00000000-0000-0000-0000-000000000000
+    - name: deployClientId
+      type: String
+      description: Application (client) ID of SurgeRunner Harness deploy
+      value: 00000000-0000-0000-0000-000000000000
+  stages:
+    - stage:
+        name: Build and deploy
+        identifier: build_and_deploy
+        type: CI
+        spec:
+          cloneCodebase: true
+          caching:
+            enabled: false
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Check branch and slot
+                  identifier: check_branch
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: node:24
+                    shell: Bash
+                    envVariables:
+                      SLOT: <+pipeline.variables.slot>
+                      BRANCH: <+codebase.branch>
+                    command: |
+                      set -euo pipefail
+                      case "$SLOT:$BRANCH" in
+                        dev:develop|staging:main) echo "Deploying $BRANCH to the $SLOT slot." ;;
+                        *) echo "The $SLOT slot only takes $([ "$SLOT" = dev ] && echo develop || echo main), not '$BRANCH'."; exit 1 ;;
+                      esac
+              - step:
+                  type: Run
+                  name: Build, test and package
+                  identifier: build
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: node:24
+                    shell: Bash
+                    envVariables:
+                      LOG_LEVEL: error
+                    command: |
+                      set -euo pipefail
+                      npm ci --no-audit --no-fund
+                      npm run build
+                      npm test
+                      # Production dependencies; the shared workspace becomes a real copy (App Service relocates node_modules).
+                      rm -rf node_modules client/node_modules shared/node_modules
+                      npm ci --omit=dev --no-audit --no-fund --workspace shared --include-workspace-root
+                      rm -rf node_modules/@surgerunner/shared
+                      mkdir -p node_modules/@surgerunner
+                      cp -R shared node_modules/@surgerunner/shared
+                      command -v zip > /dev/null || { apt-get update -qq && apt-get install -y -qq zip > /dev/null; }
+                      zip -qr app.zip . -x '.git/*' 'client/node_modules/*' 'client/src/*' 'src/*' 'docs/*' 'infra/*' '.github/*' '.harness/*'
+                      ls -lh app.zip
+                  timeout: 30m
+              - step:
+                  type: Run
+                  name: Deploy and wait for readiness
+                  identifier: deploy
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: mcr.microsoft.com/azure-cli:2.67.0
+                    shell: Bash
+                    envVariables:
+                      SLOT: <+pipeline.variables.slot>
+                      APP_NAME: <+pipeline.variables.appName>
+                      RESOURCE_GROUP: <+pipeline.variables.resourceGroup>
+                      AZURE_TENANT_ID: <+pipeline.variables.azureTenantId>
+                      AZURE_SUBSCRIPTION_ID: <+pipeline.variables.azureSubscriptionId>
+                      AZURE_CLIENT_ID: <+pipeline.variables.deployClientId>
+                      AZURE_CERT_B64: <+secrets.getValue("surgerunner_deploy_cert")>
+                    command: |
+                      set -euo pipefail
+                      # Sign in as SurgeRunner Harness deploy (Website Contributor on the web app).
+                      cert=$(mktemp); trap 'rm -f "$cert"' EXIT
+                      printf '%s' "$AZURE_CERT_B64" | base64 -d > "$cert"
+                      az login --service-principal --username "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" --certificate "$cert" --output none
+                      rm -f "$cert"
+                      az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+
+                      az webapp deploy -g "$RESOURCE_GROUP" -n "$APP_NAME" --slot "$SLOT" --src-path app.zip --type zip
+
+                      # Resolve the hostname instead of assuming it: new App Service sites get a unique default hostname.
+                      host=$(az webapp show -g "$RESOURCE_GROUP" -n "$APP_NAME" --slot "$SLOT" --query defaultHostName -o tsv)
+                      url="https://${host}/server/ready"
+                      for i in $(seq 1 30); do
+                        code=$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)
+                        echo "attempt $i: $code"
+                        [ "$code" = "200" ] && exit 0
+                        sleep 10
+                      done
+                      exit 1
+                  timeout: 20m

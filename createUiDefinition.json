@@ -1,0 +1,215 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/0.1.2-preview/CreateUIDefinition.MultiVm.json#",
+  "handler": "Microsoft.Azure.CreateUIDef",
+  "version": "0.1.2-preview",
+  "parameters": {
+    "config": {
+      "isWizard": true,
+      "basics": {
+        "description": "SurgeRunner deploys into this subscription and resource group: one Linux App Service with dev and staging slots, Cosmos DB serverless, a data lake storage account and Application Insights, all created new and talking to each other through managed identities. No keys or connection strings are stored. You need the sign-in app registration and the admin group from Entra ID before you start (the Entra ID tab asks for their ids).",
+        "resourceGroup": {
+          "allowExisting": true
+        },
+        "location": {
+          "label": "Region",
+          "toolTip": "Every resource is created in this region. An existing resource group pins it to the group's own region.",
+          "resourceTypes": [
+            "Microsoft.Web/sites",
+            "Microsoft.DocumentDB/databaseAccounts",
+            "Microsoft.Storage/storageAccounts",
+            "Microsoft.OperationalInsights/workspaces"
+          ]
+        }
+      }
+    },
+    "basics": [
+      {
+        "name": "baseName",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Name prefix",
+        "subLabel": "The prefix of every resource name",
+        "defaultValue": "surgerunner",
+        "toolTip": "3 to 12 lowercase letters and digits. The App Service plan, Cosmos DB account, storage account, Log Analytics workspace and Application Insights are named after it; the storage and Cosmos names get a suffix that keeps them unique across Azure.",
+        "constraints": {
+          "required": true,
+          "regex": "^[a-z0-9]{3,12}$",
+          "validationMessage": "Use 3 to 12 lowercase letters and digits with no other characters."
+        },
+        "visible": true
+      },
+      {
+        "name": "webAppName",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Web app name",
+        "subLabel": "Must be unused across azurewebsites.net",
+        "defaultValue": "",
+        "toolTip": "The App Service name, for example surgerunner-<your company>. Must be unused across azurewebsites.net. The release pipeline deploys to this name, so note it.",
+        "constraints": {
+          "required": true,
+          "regex": "^[a-z0-9][a-z0-9-]{0,58}[a-z0-9]$",
+          "validationMessage": "2 to 60 lowercase letters, digits and hyphens, starting and ending with a letter or digit."
+        },
+        "visible": true,
+        "placeholder": "surgerunner-contoso"
+      },
+      {
+        "name": "planSku",
+        "type": "Microsoft.Common.DropDown",
+        "label": "App Service plan size",
+        "defaultValue": "P1v3 (tenant-wide crawls)",
+        "toolTip": "P0v3 is enough for a pilot on a few hundred OneDrives. Use P1v3 for weekly tenant-wide crawls. You can scale the plan later in the portal.",
+        "constraints": {
+          "required": true,
+          "allowedValues": [
+            {
+              "label": "P0v3 (pilot)",
+              "value": "P0v3"
+            },
+            {
+              "label": "P1v3 (tenant-wide crawls)",
+              "value": "P1v3"
+            },
+            {
+              "label": "P2v3",
+              "value": "P2v3"
+            }
+          ]
+        },
+        "visible": true
+      },
+      {
+        "name": "jobTimezone",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Schedule time zone",
+        "defaultValue": "America/Los_Angeles",
+        "toolTip": "IANA time zone name the scheduled crawls are read in, for example America/New_York or Europe/London.",
+        "constraints": {
+          "required": true,
+          "regex": "^[A-Za-z_]+(/[A-Za-z_+-]+)+$",
+          "validationMessage": "Use an IANA time zone name such as America/Los_Angeles."
+        },
+        "visible": true
+      }
+    ],
+    "steps": [
+      {
+        "name": "entra",
+        "label": "Entra ID",
+        "elements": [
+          {
+            "name": "entraNote",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": true,
+            "options": {
+              "icon": "Info",
+              "text": "Before this step, register the sign-in app in Entra ID (App registrations, new single-page application named SurgeRunner with redirect URI http://localhost:3001, Expose an API with the scope access_as_user) and create a security group for the administrators. The deployment README has the exact clicks. The web app hostnames are added to the app registration after the deployment."
+            }
+          },
+          {
+            "name": "clientId",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Application (client) ID of the SurgeRunner app registration",
+            "placeholder": "00000000-0000-0000-0000-000000000000",
+            "toolTip": "From the app registration's Overview page.",
+            "constraints": {
+              "required": true,
+              "regex": "^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$",
+              "validationMessage": "Paste the GUID shown as Application (client) ID."
+            },
+            "visible": true
+          },
+          {
+            "name": "adminGroupId",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Object ID of the administrators group",
+            "placeholder": "00000000-0000-0000-0000-000000000000",
+            "toolTip": "Members of this Entra security group can start runs and change settings. From the group's Overview page.",
+            "constraints": {
+              "required": true,
+              "regex": "^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$",
+              "validationMessage": "Paste the GUID shown as Object ID."
+            },
+            "visible": true
+          }
+        ]
+      },
+      {
+        "name": "release",
+        "label": "Application code",
+        "elements": [
+          {
+            "name": "releaseNote",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": true,
+            "options": {
+              "icon": "Info",
+              "text": "This deployment creates empty web app slots. The SurgeRunner application is installed afterwards, either by the deploy workflows of your private SurgeRunner GitHub repository or from a package link the SurgeRunner publisher sends you."
+            }
+          },
+          {
+            "name": "codeDelivery",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "How will SurgeRunner be installed?",
+            "defaultValue": "From our SurgeRunner GitHub repository",
+            "toolTip": "GitHub: the follow-up command creates a deploy identity that only that repository's workflows can use. Package link: no deploy identity; you install and update with one Cloud Shell command.",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "From our SurgeRunner GitHub repository",
+                  "value": "github"
+                },
+                {
+                  "label": "From a package link",
+                  "value": "package"
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          },
+          {
+            "name": "githubRepository",
+            "type": "Microsoft.Common.TextBox",
+            "label": "GitHub repository (owner/name)",
+            "placeholder": "contoso/surgerunner",
+            "toolTip": "The private repository that holds your copy of SurgeRunner, exactly as GitHub shows it (the match is case-sensitive).",
+            "constraints": {
+              "required": true,
+              "regex": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+              "validationMessage": "Use owner/name, for example contoso/surgerunner."
+            },
+            "visible": "[equals(steps('release').codeDelivery, 'github')]"
+          }
+        ]
+      },
+      {
+        "name": "afterwards",
+        "label": "After deployment",
+        "elements": [
+          {
+            "name": "nextSteps",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": true,
+            "options": {
+              "icon": "Info",
+              "text": "The deployment takes ten to fifteen minutes. When it finishes, open its Outputs: nextStep is one Azure Cloud Shell command that grants the Microsoft Graph permissions to the web app's identities and, for a GitHub install, creates the identity the release pipeline deploys with (run it as a Global Administrator). Then add prodHost, stagingHost and devHost as redirect URIs on the app registration. GitHub install: put deployClientId, tenantId and subscriptionId in the repository's secrets. Package install: run deployPackageCommand with your package link."
+            }
+          }
+        ]
+      }
+    ],
+    "outputs": {
+      "location": "[location()]",
+      "baseName": "[basics('baseName')]",
+      "webAppName": "[basics('webAppName')]",
+      "planSku": "[basics('planSku')]",
+      "jobTimezone": "[basics('jobTimezone')]",
+      "clientId": "[steps('entra').clientId]",
+      "adminGroupId": "[steps('entra').adminGroupId]",
+      "storageAccountName": "",
+      "cosmosAccountName": "",
+      "codeDelivery": "[steps('release').codeDelivery]",
+      "githubRepository": "[if(equals(steps('release').codeDelivery, 'github'), steps('release').githubRepository, '')]"
+    }
+  }
+}

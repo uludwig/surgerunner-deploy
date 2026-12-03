@@ -1,0 +1,132 @@
+[
+  {
+    "name": "APP_ROLE",
+    "value": "core",
+    "slotSetting": true
+  },
+  {
+    "name": "JOBS_ENABLED",
+    "value": "false",
+    "slotSetting": true
+  },
+  {
+    "name": "AZURE_COSMOS_DB",
+    "value": "surgerunner-staging",
+    "slotSetting": true
+  },
+  {
+    "name": "LAKE_PREFIX",
+    "value": "staging",
+    "slotSetting": true
+  },
+  {
+    "name": "WEBSITE_RUN_FROM_PACKAGE",
+    "value": "1",
+    "slotSetting": false
+  },
+  {
+    "name": "SCM_DO_BUILD_DURING_DEPLOYMENT",
+    "value": "false",
+    "slotSetting": false
+  },
+  {
+    "name": "NODE_ENV",
+    "value": "production",
+    "slotSetting": false
+  },
+  {
+    "name": "LOG_LEVEL",
+    "value": "info",
+    "slotSetting": false
+  },
+  {
+    "name": "CLIENT_ID",
+    "value": "<client-id>",
+    "slotSetting": false
+  },
+  {
+    "name": "TENANT_ID",
+    "value": "<tenant-id>",
+    "slotSetting": false
+  },
+  {
+    "name": "ADMIN_GROUP_ID",
+    "value": "<admin-group-id>",
+    "slotSetting": false
+  },
+  {
+    "name": "GRAPH_AUTH_TYPE",
+    "value": "managedSystemIdentity",
+    "slotSetting": false
+  },
+  {
+    "name": "AZURE_COSMOS_ENDPOINT",
+    "value": "<cosmos-endpoint>",
+    "slotSetting": false
+  },
+  {
+    "name": "AZURE_COSMOS_AUTH_TYPE",
+    "value": "managedSystemIdentity",
+    "slotSetting": false
+  },
+  {
+    "name": "LAKE_ACCOUNT_URL",
+    "value": "<lake-dfs-url>",
+    "slotSetting": false
+  },
+  {
+    "name": "JOB_TIMEZONE",
+    "value": "America/Los_Angeles",
+    "slotSetting": false
+  },
+  {
+    "name": "PRINCIPAL_ACCESS_RESOLVE_APPS",
+    "value": "false",
+    "slotSetting": false
+  },
+  {
+    "name": "DUCKDB_MEMORY_LIMIT",
+    "value": "1GB",
+    "slotSetting": false
+  },
+  {
+    "name": "DUCKDB_THREADS",
+    "value": "2",
+    "slotSetting": false
+  },
+  {
+    "name": "APPLICATIONINSIGHTS_CONNECTION_STRING",
+    "value": "<appinsights-connection-string>",
+    "slotSetting": false
+  },
+  {
+    "name": "ApplicationInsightsAgent_EXTENSION_VERSION",
+    "value": "~3",
+    "slotSetting": false
+  },
+  {
+    "name": "AZURE_MONITOR_LOGGING_ENABLED",
+    "value": "true",
+    "slotSetting": false
+  },
+  {
+    "name": "AZURE_MONITOR_DCE_ENDPOINT",
+    "value": "<dce-logs-ingestion-url>",
+    "slotSetting": false
+  },
+  {
+    "name": "AZURE_MONITOR_DCR_RULE_ID",
+    "value": "<dcr-immutable-id>",
+    "slotSetting": false
+  },
+  {
+    "name": "AZURE_MONITOR_STREAM_NAME",
+    "value": "Custom-SurgeRunnerLogs_CL",
+    "slotSetting": false
+  },
+  {
+    "name": "WEBSITE_HEALTHCHECK_MAXPINGFAILURES",
+    "value": "5",
+    "slotSetting": false
+  }
+]

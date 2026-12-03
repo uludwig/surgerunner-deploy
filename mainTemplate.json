@@ -1,0 +1,764 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "5303762451342442087"
+    }
+  },
+  "parameters": {
+    "baseName": {
+      "type": "string",
+      "defaultValue": "surgerunner",
+      "minLength": 3,
+      "maxLength": 12,
+      "metadata": {
+        "description": "Prefix for every resource name (lowercase letters and digits)."
+      }
+    },
+    "webAppName": {
+      "type": "string",
+      "defaultValue": "[format('{0}-app', parameters('baseName'))]",
+      "metadata": {
+        "description": "Web app name; the deploy workflows name it in APP_NAME. Must be unused on azurewebsites.net."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Azure region; defaults to the resource group location."
+      }
+    },
+    "planName": {
+      "type": "string",
+      "defaultValue": "[format('plan-{0}', parameters('baseName'))]",
+      "metadata": {
+        "description": "App Service plan name (config.ps1 PlanName)."
+      }
+    },
+    "storageAccountName": {
+      "type": "string",
+      "defaultValue": "[format('{0}lake', parameters('baseName'))]",
+      "metadata": {
+        "description": "Storage account (data lake) name, global to Azure (config.ps1 StorageAccountName). Empty derives <baseName>lake plus a suffix unique to the resource group."
+      }
+    },
+    "cosmosAccountName": {
+      "type": "string",
+      "defaultValue": "[format('{0}-cosmos', parameters('baseName'))]",
+      "metadata": {
+        "description": "Cosmos DB account name, global to Azure (config.ps1 CosmosAccountName). Empty derives <baseName>-cosmos- plus a suffix unique to the resource group."
+      }
+    },
+    "planSku": {
+      "type": "string",
+      "defaultValue": "P1v3",
+      "allowedValues": [
+        "P0v3",
+        "P1v3",
+        "P2v3"
+      ],
+      "metadata": {
+        "description": "App Service plan SKU: P0v3 for a pilot, P1v3 for tenant-wide crawls."
+      }
+    },
+    "appRegistrationSites": {
+      "type": "array",
+      "defaultValue": [],
+      "allowedValues": [
+        "prod",
+        "dev",
+        "staging"
+      ],
+      "metadata": {
+        "description": "Sites that sign in to Graph and SharePoint as an app registration instead of their managed identity (MANUAL_SETUP.md 9a, graph-app-registration.ps1): any of prod, dev, staging. The template keeps their GRAPH_AUTH_TYPE, GRAPH_CLIENT_ID, GRAPH_CLIENT_CERTIFICATE and GRAPH_CLIENT_SECRET as they are; every other site gets GRAPH_AUTH_TYPE=managedSystemIdentity. List only a site that already exists."
+      }
+    },
+    "nodeVersion": {
+      "type": "string",
+      "defaultValue": "NODE|24-lts",
+      "metadata": {
+        "description": "Linux runtime. 24-lts is the supported LTS; 26 is preview."
+      }
+    },
+    "tenantId": {
+      "type": "string",
+      "defaultValue": "[subscription().tenantId]",
+      "metadata": {
+        "description": "Entra tenant id."
+      }
+    },
+    "clientId": {
+      "type": "string",
+      "metadata": {
+        "description": "Application (client) id of the SurgeRunner sign-in app registration."
+      }
+    },
+    "adminGroupId": {
+      "type": "string",
+      "metadata": {
+        "description": "Object id of the Entra security group whose members are SurgeRunner admins."
+      }
+    },
+    "jobTimezone": {
+      "type": "string",
+      "defaultValue": "America/Los_Angeles",
+      "metadata": {
+        "description": "IANA time zone the cron schedules are read in."
+      }
+    },
+    "resolveAppPrincipals": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "PRINCIPAL_ACCESS_RESOLVE_APPS: let the principal-access module look apps up by id (needs Graph Application.Read.All, granted by entra.bicep)."
+      }
+    },
+    "codeDelivery": {
+      "type": "string",
+      "defaultValue": "github",
+      "allowedValues": [
+        "github",
+        "package"
+      ],
+      "metadata": {
+        "description": "How the application code reaches the web app: github (a SurgeRunner repository whose deploy workflows deploy it, through the GitHub deploy identity entra.bicep creates) or package (a package link from the SurgeRunner publisher, deployed with one command, no deploy identity). Only changes the next-step outputs."
+      }
+    },
+    "githubRepository": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "GitHub repository the deploy workflows run in (owner/name), used in the next-step output. Empty leaves a placeholder in the command."
+      }
+    },
+    "deployRepoBaseUrl": {
+      "type": "string",
+      "defaultValue": "https://raw.githubusercontent.com/uludwig/surgerunner-deploy/main",
+      "metadata": {
+        "description": "Where the published templates live; the next-step output points at entraTemplate.json there."
+      }
+    }
+  },
+  "variables": {
+    "slots": [
+      "dev",
+      "staging"
+    ],
+    "lakeZones": [
+      "raw",
+      "curated",
+      "latest"
+    ],
+    "cosmosDatabases": [
+      "[format('{0}-prod', parameters('baseName'))]",
+      "[format('{0}-staging', parameters('baseName'))]",
+      "[format('{0}-dev', parameters('baseName'))]"
+    ],
+    "cosmosContainers": [
+      {
+        "name": "settings",
+        "pk": "/id"
+      },
+      {
+        "name": "runs",
+        "pk": "/module"
+      },
+      {
+        "name": "units",
+        "pk": "/runId"
+      },
+      {
+        "name": "drives",
+        "pk": "/id"
+      },
+      {
+        "name": "plans",
+        "pk": "/runId"
+      },
+      {
+        "name": "auditlog",
+        "pk": "/runId"
+      },
+      {
+        "name": "jobs",
+        "pk": "/id"
+      },
+      {
+        "name": "targets",
+        "pk": "/module"
+      }
+    ],
+    "storageName": "[if(empty(parameters('storageAccountName')), take(toLower(format('{0}lake{1}', parameters('baseName'), uniqueString(resourceGroup().id))), 24), parameters('storageAccountName'))]",
+    "cosmosName": "[if(empty(parameters('cosmosAccountName')), toLower(format('{0}-cosmos-{1}', parameters('baseName'), uniqueString(resourceGroup().id))), parameters('cosmosAccountName'))]",
+    "duckdbMemoryLimit": "[if(equals(parameters('planSku'), 'P0v3'), '1GB', '2GB')]",
+    "logTableName": "SurgeRunnerLogs_CL",
+    "logStreamName": "[format('Custom-{0}', variables('logTableName'))]",
+    "logColumns": [
+      {
+        "name": "TimeGenerated",
+        "type": "datetime"
+      },
+      {
+        "name": "Level",
+        "type": "string"
+      },
+      {
+        "name": "Message",
+        "type": "string"
+      },
+      {
+        "name": "Source",
+        "type": "string"
+      },
+      {
+        "name": "Service",
+        "type": "string"
+      },
+      {
+        "name": "Instance",
+        "type": "string"
+      },
+      {
+        "name": "Environment",
+        "type": "string"
+      },
+      {
+        "name": "Properties",
+        "type": "string"
+      }
+    ],
+    "siteConfigCommon": {
+      "linuxFxVersion": "[parameters('nodeVersion')]",
+      "alwaysOn": true,
+      "http20Enabled": true,
+      "minTlsVersion": "1.2",
+      "ftpsState": "Disabled",
+      "healthCheckPath": "/server/ready",
+      "appCommandLine": "npm start"
+    },
+    "graphManagedIdentity": [
+      {
+        "name": "GRAPH_AUTH_TYPE",
+        "value": "managedSystemIdentity"
+      }
+    ],
+    "graphSettingNames": [
+      "GRAPH_AUTH_TYPE",
+      "GRAPH_CLIENT_ID",
+      "GRAPH_CLIENT_CERTIFICATE",
+      "GRAPH_CLIENT_SECRET"
+    ],
+    "storageBlobDataContributor": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')]",
+    "cosmosDataContributor": "[format('{0}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002', resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName')))]",
+    "monitoringMetricsPublisher": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '3913510d-42f4-4e42-8a64-420c390055eb')]",
+    "nextStepRepository": "[if(empty(parameters('githubRepository')), '<owner>/<repo>', parameters('githubRepository'))]",
+    "nextStepDeployIdentity": "[if(equals(parameters('codeDelivery'), 'github'), format('githubRepository={0}', variables('nextStepRepository')), 'createGitHubDeployIdentity=false')]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}-law', parameters('baseName'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "sku": {
+          "name": "PerGB2018"
+        },
+        "retentionInDays": 30
+      }
+    },
+    {
+      "type": "Microsoft.Insights/components",
+      "apiVersion": "2020-02-02",
+      "name": "[format('{0}-ai', parameters('baseName'))]",
+      "location": "[parameters('location')]",
+      "kind": "web",
+      "properties": {
+        "Application_Type": "web",
+        "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-law', parameters('baseName')))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-law', parameters('baseName')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/tables",
+      "apiVersion": "2022-10-01",
+      "name": "[format('{0}/{1}', format('{0}-law', parameters('baseName')), variables('logTableName'))]",
+      "properties": {
+        "schema": {
+          "name": "[variables('logTableName')]",
+          "columns": "[variables('logColumns')]"
+        },
+        "retentionInDays": 30
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-law', parameters('baseName')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Insights/dataCollectionEndpoints",
+      "apiVersion": "2023-03-11",
+      "name": "[format('{0}-dce', parameters('baseName'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "networkAcls": {
+          "publicNetworkAccess": "Enabled"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Insights/dataCollectionRules",
+      "apiVersion": "2023-03-11",
+      "name": "[format('{0}-logs-dcr', parameters('baseName'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "dataCollectionEndpointId": "[resourceId('Microsoft.Insights/dataCollectionEndpoints', format('{0}-dce', parameters('baseName')))]",
+        "streamDeclarations": {
+          "[format('{0}', variables('logStreamName'))]": {
+            "columns": "[variables('logColumns')]"
+          }
+        },
+        "destinations": {
+          "logAnalytics": [
+            {
+              "workspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-law', parameters('baseName')))]",
+              "name": "law"
+            }
+          ]
+        },
+        "dataFlows": [
+          {
+            "streams": [
+              "[variables('logStreamName')]"
+            ],
+            "destinations": [
+              "law"
+            ],
+            "transformKql": "source",
+            "outputStream": "[variables('logStreamName')]"
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-law', parameters('baseName')))]",
+        "[resourceId('Microsoft.Insights/dataCollectionEndpoints', format('{0}-dce', parameters('baseName')))]",
+        "[resourceId('Microsoft.OperationalInsights/workspaces/tables', format('{0}-law', parameters('baseName')), variables('logTableName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-05-01",
+      "name": "[variables('storageName')]",
+      "location": "[parameters('location')]",
+      "kind": "StorageV2",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "properties": {
+        "isHnsEnabled": true,
+        "minimumTlsVersion": "TLS1_2",
+        "allowBlobPublicAccess": false,
+        "supportsHttpsTrafficOnly": true
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}', variables('storageName'), 'default')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "lakeContainers",
+        "count": "[length(variables('lakeZones'))]"
+      },
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', variables('storageName'), 'default', variables('lakeZones')[copyIndex()])]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', variables('storageName'), 'default')]"
+      ]
+    },
+    {
+      "type": "Microsoft.DocumentDB/databaseAccounts",
+      "apiVersion": "2024-05-15",
+      "name": "[variables('cosmosName')]",
+      "location": "[parameters('location')]",
+      "kind": "GlobalDocumentDB",
+      "properties": {
+        "databaseAccountOfferType": "Standard",
+        "locations": [
+          {
+            "locationName": "[parameters('location')]",
+            "failoverPriority": 0
+          }
+        ],
+        "capabilities": [
+          {
+            "name": "EnableServerless"
+          }
+        ],
+        "consistencyPolicy": {
+          "defaultConsistencyLevel": "Session"
+        },
+        "disableLocalAuth": false,
+        "minimalTlsVersion": "Tls12"
+      }
+    },
+    {
+      "copy": {
+        "name": "cosmosDbs",
+        "count": "[length(variables('cosmosDatabases'))]"
+      },
+      "type": "Microsoft.DocumentDB/databaseAccounts/sqlDatabases",
+      "apiVersion": "2024-05-15",
+      "name": "[format('{0}/{1}', variables('cosmosName'), variables('cosmosDatabases')[copyIndex()])]",
+      "properties": {
+        "resource": {
+          "id": "[variables('cosmosDatabases')[copyIndex()]]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "cosmosContainerResources",
+        "count": "[length(range(0, mul(length(variables('cosmosDatabases')), length(variables('cosmosContainers')))))]",
+        "mode": "serial",
+        "batchSize": 1
+      },
+      "type": "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers",
+      "apiVersion": "2024-05-15",
+      "name": "[format('{0}/{1}/{2}', variables('cosmosName'), variables('cosmosDatabases')[div(range(0, mul(length(variables('cosmosDatabases')), length(variables('cosmosContainers'))))[copyIndex()], length(variables('cosmosContainers')))], variables('cosmosContainers')[mod(range(0, mul(length(variables('cosmosDatabases')), length(variables('cosmosContainers'))))[copyIndex()], length(variables('cosmosContainers')))].name)]",
+      "properties": {
+        "resource": {
+          "id": "[variables('cosmosContainers')[mod(range(0, mul(length(variables('cosmosDatabases')), length(variables('cosmosContainers'))))[copyIndex()], length(variables('cosmosContainers')))].name]",
+          "partitionKey": {
+            "paths": [
+              "[variables('cosmosContainers')[mod(range(0, mul(length(variables('cosmosDatabases')), length(variables('cosmosContainers'))))[copyIndex()], length(variables('cosmosContainers')))].pk]"
+            ],
+            "kind": "Hash"
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts/sqlDatabases', variables('cosmosName'), variables('cosmosDatabases')[div(range(0, mul(length(variables('cosmosDatabases')), length(variables('cosmosContainers'))))[copyIndex()], length(variables('cosmosContainers')))])]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/serverfarms",
+      "apiVersion": "2023-12-01",
+      "name": "[parameters('planName')]",
+      "location": "[parameters('location')]",
+      "kind": "linux",
+      "sku": {
+        "name": "[parameters('planSku')]",
+        "tier": "PremiumV3"
+      },
+      "properties": {
+        "reserved": true
+      }
+    },
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2023-12-01",
+      "name": "[parameters('webAppName')]",
+      "location": "[parameters('location')]",
+      "kind": "app,linux",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', parameters('planName'))]",
+        "httpsOnly": true,
+        "siteConfig": "[union(variables('siteConfigCommon'), createObject('appSettings', concat(createArray(createObject('name', 'WEBSITE_RUN_FROM_PACKAGE', 'value', '1'), createObject('name', 'SCM_DO_BUILD_DURING_DEPLOYMENT', 'value', 'false'), createObject('name', 'NODE_ENV', 'value', 'production'), createObject('name', 'LOG_LEVEL', 'value', 'info'), createObject('name', 'CLIENT_ID', 'value', parameters('clientId')), createObject('name', 'TENANT_ID', 'value', parameters('tenantId')), createObject('name', 'ADMIN_GROUP_ID', 'value', parameters('adminGroupId')), createObject('name', 'AZURE_COSMOS_ENDPOINT', 'value', reference(resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName')), '2024-05-15').documentEndpoint), createObject('name', 'AZURE_COSMOS_AUTH_TYPE', 'value', 'managedSystemIdentity'), createObject('name', 'LAKE_ACCOUNT_URL', 'value', reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), '2023-05-01').primaryEndpoints.dfs), createObject('name', 'JOB_TIMEZONE', 'value', parameters('jobTimezone')), createObject('name', 'PRINCIPAL_ACCESS_RESOLVE_APPS', 'value', if(parameters('resolveAppPrincipals'), 'true', 'false')), createObject('name', 'DUCKDB_MEMORY_LIMIT', 'value', variables('duckdbMemoryLimit')), createObject('name', 'DUCKDB_THREADS', 'value', '2'), createObject('name', 'APPLICATIONINSIGHTS_CONNECTION_STRING', 'value', reference(resourceId('Microsoft.Insights/components', format('{0}-ai', parameters('baseName'))), '2020-02-02').ConnectionString), createObject('name', 'ApplicationInsightsAgent_EXTENSION_VERSION', 'value', '~3'), createObject('name', 'AZURE_MONITOR_LOGGING_ENABLED', 'value', 'true'), createObject('name', 'AZURE_MONITOR_DCE_ENDPOINT', 'value', reference(resourceId('Microsoft.Insights/dataCollectionEndpoints', format('{0}-dce', parameters('baseName'))), '2023-03-11').logsIngestion.endpoint), createObject('name', 'AZURE_MONITOR_DCR_RULE_ID', 'value', reference(resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName'))), '2023-03-11').immutableId), createObject('name', 'AZURE_MONITOR_STREAM_NAME', 'value', variables('logStreamName')), createObject('name', 'WEBSITE_HEALTHCHECK_MAXPINGFAILURES', 'value', '5')), if(contains(parameters('appRegistrationSites'), 'prod'), createArray(createObject('name', 'GRAPH_AUTH_TYPE', 'value', coalesce(tryGet(list(resourceId('Microsoft.Web/sites/config', parameters('webAppName'), 'appsettings'), '2023-12-01').properties, 'GRAPH_AUTH_TYPE'), 'managedSystemIdentity')), createObject('name', 'GRAPH_CLIENT_ID', 'value', coalesce(tryGet(list(resourceId('Microsoft.Web/sites/config', parameters('webAppName'), 'appsettings'), '2023-12-01').properties, 'GRAPH_CLIENT_ID'), '')), createObject('name', 'GRAPH_CLIENT_CERTIFICATE', 'value', coalesce(tryGet(list(resourceId('Microsoft.Web/sites/config', parameters('webAppName'), 'appsettings'), '2023-12-01').properties, 'GRAPH_CLIENT_CERTIFICATE'), '')), createObject('name', 'GRAPH_CLIENT_SECRET', 'value', coalesce(tryGet(list(resourceId('Microsoft.Web/sites/config', parameters('webAppName'), 'appsettings'), '2023-12-01').properties, 'GRAPH_CLIENT_SECRET'), ''))), variables('graphManagedIdentity')), createArray(createObject('name', 'APP_ROLE', 'value', 'core'), createObject('name', 'JOBS_ENABLED', 'value', 'true'), createObject('name', 'AZURE_COSMOS_DB', 'value', format('{0}-prod', parameters('baseName'))), createObject('name', 'LAKE_PREFIX', 'value', 'prod')))))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/components', format('{0}-ai', parameters('baseName')))]",
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName'))]",
+        "[resourceId('Microsoft.Insights/dataCollectionEndpoints', format('{0}-dce', parameters('baseName')))]",
+        "[resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName')))]",
+        "[resourceId('Microsoft.Web/serverfarms', parameters('planName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/config",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}', parameters('webAppName'), 'slotConfigNames')]",
+      "properties": {
+        "appSettingNames": "[concat(createArray('APP_ROLE', 'JOBS_ENABLED', 'AZURE_COSMOS_DB', 'LAKE_PREFIX'), variables('graphSettingNames'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}', parameters('webAppName'), 'ftp')]",
+      "properties": {
+        "allow": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}', parameters('webAppName'), 'scm')]",
+      "properties": {
+        "allow": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "webSlots",
+        "count": "[length(variables('slots'))]"
+      },
+      "type": "Microsoft.Web/sites/slots",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}', parameters('webAppName'), variables('slots')[copyIndex()])]",
+      "location": "[parameters('location')]",
+      "kind": "app,linux",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', parameters('planName'))]",
+        "httpsOnly": true,
+        "siteConfig": "[union(variables('siteConfigCommon'), createObject('appSettings', concat(createArray(createObject('name', 'WEBSITE_RUN_FROM_PACKAGE', 'value', '1'), createObject('name', 'SCM_DO_BUILD_DURING_DEPLOYMENT', 'value', 'false'), createObject('name', 'NODE_ENV', 'value', 'production'), createObject('name', 'LOG_LEVEL', 'value', 'info'), createObject('name', 'CLIENT_ID', 'value', parameters('clientId')), createObject('name', 'TENANT_ID', 'value', parameters('tenantId')), createObject('name', 'ADMIN_GROUP_ID', 'value', parameters('adminGroupId')), createObject('name', 'AZURE_COSMOS_ENDPOINT', 'value', reference(resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName')), '2024-05-15').documentEndpoint), createObject('name', 'AZURE_COSMOS_AUTH_TYPE', 'value', 'managedSystemIdentity'), createObject('name', 'LAKE_ACCOUNT_URL', 'value', reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), '2023-05-01').primaryEndpoints.dfs), createObject('name', 'JOB_TIMEZONE', 'value', parameters('jobTimezone')), createObject('name', 'PRINCIPAL_ACCESS_RESOLVE_APPS', 'value', if(parameters('resolveAppPrincipals'), 'true', 'false')), createObject('name', 'DUCKDB_MEMORY_LIMIT', 'value', variables('duckdbMemoryLimit')), createObject('name', 'DUCKDB_THREADS', 'value', '2'), createObject('name', 'APPLICATIONINSIGHTS_CONNECTION_STRING', 'value', reference(resourceId('Microsoft.Insights/components', format('{0}-ai', parameters('baseName'))), '2020-02-02').ConnectionString), createObject('name', 'ApplicationInsightsAgent_EXTENSION_VERSION', 'value', '~3'), createObject('name', 'AZURE_MONITOR_LOGGING_ENABLED', 'value', 'true'), createObject('name', 'AZURE_MONITOR_DCE_ENDPOINT', 'value', reference(resourceId('Microsoft.Insights/dataCollectionEndpoints', format('{0}-dce', parameters('baseName'))), '2023-03-11').logsIngestion.endpoint), createObject('name', 'AZURE_MONITOR_DCR_RULE_ID', 'value', reference(resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName'))), '2023-03-11').immutableId), createObject('name', 'AZURE_MONITOR_STREAM_NAME', 'value', variables('logStreamName')), createObject('name', 'WEBSITE_HEALTHCHECK_MAXPINGFAILURES', 'value', '5')), if(contains(parameters('appRegistrationSites'), variables('slots')[copyIndex()]), createArray(createObject('name', 'GRAPH_AUTH_TYPE', 'value', coalesce(tryGet(list(resourceId('Microsoft.Web/sites/slots/config', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'appsettings'), '2023-12-01').properties, 'GRAPH_AUTH_TYPE'), 'managedSystemIdentity')), createObject('name', 'GRAPH_CLIENT_ID', 'value', coalesce(tryGet(list(resourceId('Microsoft.Web/sites/slots/config', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'appsettings'), '2023-12-01').properties, 'GRAPH_CLIENT_ID'), '')), createObject('name', 'GRAPH_CLIENT_CERTIFICATE', 'value', coalesce(tryGet(list(resourceId('Microsoft.Web/sites/slots/config', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'appsettings'), '2023-12-01').properties, 'GRAPH_CLIENT_CERTIFICATE'), '')), createObject('name', 'GRAPH_CLIENT_SECRET', 'value', coalesce(tryGet(list(resourceId('Microsoft.Web/sites/slots/config', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'appsettings'), '2023-12-01').properties, 'GRAPH_CLIENT_SECRET'), ''))), variables('graphManagedIdentity')), createArray(createObject('name', 'APP_ROLE', 'value', 'core'), createObject('name', 'JOBS_ENABLED', 'value', if(equals(variables('slots')[copyIndex()], 'dev'), 'true', 'false')), createObject('name', 'AZURE_COSMOS_DB', 'value', format('{0}-{1}', parameters('baseName'), variables('slots')[copyIndex()])), createObject('name', 'LAKE_PREFIX', 'value', variables('slots')[copyIndex()])))))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/components', format('{0}-ai', parameters('baseName')))]",
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName'))]",
+        "[resourceId('Microsoft.Insights/dataCollectionEndpoints', format('{0}-dce', parameters('baseName')))]",
+        "[resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName')))]",
+        "[resourceId('Microsoft.Web/serverfarms', parameters('planName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]",
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "slotFtpPolicy",
+        "count": "[length(range(0, length(variables('slots'))))]"
+      },
+      "type": "Microsoft.Web/sites/slots/basicPublishingCredentialsPolicies",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}/{2}', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'ftp')]",
+      "properties": {
+        "allow": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]])]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "slotScmPolicy",
+        "count": "[length(range(0, length(variables('slots'))))]"
+      },
+      "type": "Microsoft.Web/sites/slots/basicPublishingCredentialsPolicies",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}/{2}', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'scm')]",
+      "properties": {
+        "allow": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]])]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), parameters('webAppName'), 'lake')]",
+      "properties": {
+        "roleDefinitionId": "[variables('storageBlobDataContributor')]",
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]",
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "lakeRoleSlots",
+        "count": "[length(range(0, length(variables('slots'))))]"
+      },
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'lake')]",
+      "properties": {
+        "roleDefinitionId": "[variables('storageBlobDataContributor')]",
+        "principalId": "[reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]]), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]",
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]",
+        "[resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]])]"
+      ]
+    },
+    {
+      "type": "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments",
+      "apiVersion": "2024-05-15",
+      "name": "[format('{0}/{1}', variables('cosmosName'), guid(resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName')), parameters('webAppName'), 'data'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('cosmosDataContributor')]",
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2023-12-01', 'full').identity.principalId]",
+        "scope": "[resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName'))]",
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "cosmosRoleSlots",
+        "count": "[length(range(0, length(variables('slots'))))]",
+        "mode": "serial",
+        "batchSize": 1
+      },
+      "type": "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments",
+      "apiVersion": "2024-05-15",
+      "name": "[format('{0}/{1}', variables('cosmosName'), guid(resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName')), parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'data'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('cosmosDataContributor')]",
+        "principalId": "[reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]]), '2023-12-01', 'full').identity.principalId]",
+        "scope": "[resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName'))]",
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments', variables('cosmosName'), guid(resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName')), parameters('webAppName'), 'data'))]",
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]",
+        "[resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]])]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName')))]",
+      "name": "[guid(resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName'))), parameters('webAppName'), 'logs')]",
+      "properties": {
+        "roleDefinitionId": "[variables('monitoringMetricsPublisher')]",
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName')))]",
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "logsRoleSlots",
+        "count": "[length(range(0, length(variables('slots'))))]"
+      },
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName')))]",
+      "name": "[guid(resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName'))), parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'logs')]",
+      "properties": {
+        "roleDefinitionId": "[variables('monitoringMetricsPublisher')]",
+        "principalId": "[reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]]), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/dataCollectionRules', format('{0}-logs-dcr', parameters('baseName')))]",
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]",
+        "[resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]])]"
+      ]
+    }
+  ],
+  "outputs": {
+    "webAppName": {
+      "type": "string",
+      "value": "[parameters('webAppName')]"
+    },
+    "prodHost": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2023-12-01').defaultHostName]"
+    },
+    "devHost": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[0]), '2023-12-01').defaultHostName]"
+    },
+    "stagingHost": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[1]), '2023-12-01').defaultHostName]"
+    },
+    "prodPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2023-12-01', 'full').identity.principalId]"
+    },
+    "devPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[0]), '2023-12-01', 'full').identity.principalId]"
+    },
+    "stagingPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[1]), '2023-12-01', 'full').identity.principalId]"
+    },
+    "cosmosAccount": {
+      "type": "string",
+      "value": "[variables('cosmosName')]"
+    },
+    "cosmosEndpoint": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName')), '2024-05-15').documentEndpoint]"
+    },
+    "lakeDfsUrl": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), '2023-05-01').primaryEndpoints.dfs]"
+    },
+    "appInsightsConnectionString": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/components', format('{0}-ai', parameters('baseName'))), '2020-02-02').ConnectionString]"
+    },
+    "adminGroupId": {
+      "type": "string",
+      "value": "[parameters('adminGroupId')]"
+    },
+    "tenantId": {
+      "type": "string",
+      "value": "[parameters('tenantId')]"
+    },
+    "subscriptionId": {
+      "type": "string",
+      "value": "[subscription().subscriptionId]"
+    },
+    "nextStep": {
+      "type": "string",
+      "metadata": {
+        "description": "Run this in Azure Cloud Shell as a Global Administrator to grant the Graph roles and (codeDelivery github) create the GitHub deployment identity."
+      },
+      "value": "[format('az deployment group create -g {0} -n surgerunner-entra --template-uri {1}/entraTemplate.json -p webAppName={2} prodPrincipalId={3} devPrincipalId={4} stagingPrincipalId={5} {6}', resourceGroup().name, parameters('deployRepoBaseUrl'), parameters('webAppName'), reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2023-12-01', 'full').identity.principalId, reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[0]), '2023-12-01', 'full').identity.principalId, reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[1]), '2023-12-01', 'full').identity.principalId, variables('nextStepDeployIdentity'))]"
+    },
+    "deployPackageCommand": {
+      "type": "string",
+      "metadata": {
+        "description": "codeDelivery package: run this in Azure Cloud Shell (Owner or Website Contributor on the web app) with the package link you were given, to install or update SurgeRunner. The link is read once; the web app keeps its own copy."
+      },
+      "value": "[if(equals(parameters('codeDelivery'), 'package'), format('az webapp deploy -g {0} -n {1} --type zip --src-url \"<package link>\"', resourceGroup().name, parameters('webAppName')), '')]"
+    }
+  }
+}

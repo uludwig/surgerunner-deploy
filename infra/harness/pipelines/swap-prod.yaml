@@ -1,0 +1,108 @@
+# SurgeRunner: swap the staging slot into production, the release step.
+# The Harness twin of .github/workflows/swap-prod.yml. Run it by hand. Unlike
+# GitHub Free, Harness has a real approval: the Approve stage waits for a member
+# of the approver group (change _project_all_users to your release group), and
+# the person who started the run may not approve it.
+# Roll back: run it again. A swap exchanges the two slots, so the previous
+# production build is on staging until the next deploy to staging replaces it.
+pipeline:
+  name: SurgeRunner swap staging into production
+  identifier: surgerunner_swap_prod
+  orgIdentifier: default            # change both to your Harness org and project
+  projectIdentifier: SurgeRunner
+  tags: {}
+  variables:
+    - name: appName
+      type: String
+      value: surgerunner-contoso
+    - name: resourceGroup
+      type: String
+      value: rg-surgerunner
+    - name: azureTenantId
+      type: String
+      value: 00000000-0000-0000-0000-000000000000
+    - name: azureSubscriptionId
+      type: String
+      value: 00000000-0000-0000-0000-000000000000
+    - name: deployClientId
+      type: String
+      description: Application (client) ID of SurgeRunner Harness deploy
+      value: 00000000-0000-0000-0000-000000000000
+  stages:
+    - stage:
+        name: Approve
+        identifier: approve
+        type: Approval
+        spec:
+          execution:
+            steps:
+              - step:
+                  type: HarnessApproval
+                  name: Approve the release
+                  identifier: approve_release
+                  timeout: 1d
+                  spec:
+                    approvalMessage: Swap the staging slot of surgerunner-contoso into production. Check staging first.
+                    includePipelineExecutionHistory: true
+                    approvers:
+                      userGroups:
+                        - _project_all_users
+                      minimumCount: 1
+                      disallowPipelineExecutor: true
+                    approverInputs: []
+    - stage:
+        name: Swap
+        identifier: swap
+        type: CI
+        spec:
+          cloneCodebase: false
+          caching:
+            enabled: false
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Check staging, swap, verify production
+                  identifier: swap_and_verify
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: mcr.microsoft.com/azure-cli:2.67.0
+                    shell: Bash
+                    envVariables:
+                      APP_NAME: <+pipeline.variables.appName>
+                      RESOURCE_GROUP: <+pipeline.variables.resourceGroup>
+                      AZURE_TENANT_ID: <+pipeline.variables.azureTenantId>
+                      AZURE_SUBSCRIPTION_ID: <+pipeline.variables.azureSubscriptionId>
+                      AZURE_CLIENT_ID: <+pipeline.variables.deployClientId>
+                      AZURE_CERT_B64: <+secrets.getValue("surgerunner_deploy_cert")>
+                    command: |
+                      set -euo pipefail
+                      cert=$(mktemp); trap 'rm -f "$cert"' EXIT
+                      printf '%s' "$AZURE_CERT_B64" | base64 -d > "$cert"
+                      az login --service-principal --username "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" --certificate "$cert" --output none
+                      rm -f "$cert"
+                      az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+
+                      host=$(az webapp show -g "$RESOURCE_GROUP" -n "$APP_NAME" --slot staging --query defaultHostName -o tsv)
+                      code=$(curl -s -o /dev/null -w '%{http_code}' "https://${host}/server/ready" || true)
+                      echo "staging /server/ready: $code"
+                      [ "$code" = "200" ] || { echo "Staging is not ready; fix it before swapping."; exit 1; }
+
+                      az webapp deployment slot swap -g "$RESOURCE_GROUP" -n "$APP_NAME" --slot staging --target-slot production
+
+                      host=$(az webapp show -g "$RESOURCE_GROUP" -n "$APP_NAME" --query defaultHostName -o tsv)
+                      url="https://${host}/server/ready"
+                      for i in $(seq 1 30); do
+                        code=$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)
+                        echo "attempt $i: $code"
+                        [ "$code" = "200" ] && exit 0
+                        sleep 10
+                      done
+                      exit 1
+                  timeout: 20m

@@ -1,0 +1,40 @@
+# Starts "SurgeRunner deploy" with slot dev on every push to develop.
+# Harness keeps triggers in the project, not in Git: Pipelines → SurgeRunner deploy
+# → Triggers → New Trigger → GitHub → YAML view, paste this, Create.
+# The twin of the "on: push: branches: [develop]" line in .github/workflows/deploy-dev.yml.
+trigger:
+  name: Deploy dev on push to develop
+  identifier: deploy_dev_on_push
+  enabled: true
+  orgIdentifier: default            # change both to your Harness org and project
+  projectIdentifier: SurgeRunner
+  pipelineIdentifier: surgerunner_deploy
+  source:
+    type: Webhook
+    spec:
+      type: Github
+      spec:
+        type: Push
+        spec:
+          connectorRef: surgerunner_github
+          autoAbortPreviousExecutions: false
+          payloadConditions:
+            - key: targetBranch
+              operator: Equals
+              value: develop
+          headerConditions: []
+          actions: []
+  inputYaml: |
+    pipeline:
+      identifier: surgerunner_deploy
+      properties:
+        ci:
+          codebase:
+            build:
+              type: branch
+              spec:
+                branch: <+trigger.branch>
+      variables:
+        - name: slot
+          type: String
+          value: dev
