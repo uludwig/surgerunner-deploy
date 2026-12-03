@@ -110,9 +110,11 @@ cause is a web app name that is already taken.
 
 ## Step 3. Grant the Microsoft Graph and SharePoint permissions
 
-1. In the portal, open **Cloud Shell** (the `>_` icon in the top bar), choose **Bash**, signed in
-   as a **Global Administrator** (or a Privileged Role Administrator who is also Owner of the
-   resource group).
+1. In the portal, open **Cloud Shell** (the `>_` icon in the top bar) and choose **Bash**. Run
+   `az login --use-device-code` and sign in as a **Global Administrator** (or a Privileged Role
+   Administrator who is also Owner of the resource group). Cloud Shell's automatic sign-in is not
+   enough for the Microsoft Graph part: without the fresh sign-in the command fails with
+   `Authorization_RequestDenied: Insufficient privileges` on `graphServicePrincipal`.
 2. Paste the `step3Command` value from the Outputs of step 2 and press Enter. It is one
    `az deployment group create ...` command and takes about a minute. For a GitHub install it
    ends by printing its own outputs, among them `deployClientId`; later you find them under the

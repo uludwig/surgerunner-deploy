@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "779945391822271055"
+      "templateHash": "6500866449906784463"
     }
   },
   "parameters": {
@@ -252,6 +252,15 @@
       "GRAPH_CLIENT_CERTIFICATE",
       "GRAPH_CLIENT_SECRET"
     ],
+    "containerLogs": {
+      "httpLogs": {
+        "fileSystem": {
+          "enabled": true,
+          "retentionInMb": 35,
+          "retentionInDays": 7
+        }
+      }
+    },
     "storageBlobDataContributor": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')]",
     "cosmosDataContributor": "[format('{0}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002', resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName')))]",
     "monitoringMetricsPublisher": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '3913510d-42f4-4e42-8a64-420c390055eb')]",
@@ -550,6 +559,28 @@
         "[resourceId('Microsoft.Web/serverfarms', parameters('planName'))]",
         "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]",
         "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/config",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}', parameters('webAppName'), 'logs')]",
+      "properties": "[variables('containerLogs')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "slotLogs",
+        "count": "[length(range(0, length(variables('slots'))))]"
+      },
+      "type": "Microsoft.Web/sites/slots/config",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}/{2}', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]], 'logs')]",
+      "properties": "[variables('containerLogs')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[range(0, length(variables('slots')))[copyIndex()]])]"
       ]
     },
     {

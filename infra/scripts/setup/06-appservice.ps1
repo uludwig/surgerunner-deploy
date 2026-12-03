@@ -55,6 +55,9 @@ try {
     Invoke-AzQuiet webapp config set --resource-group $Config.ResourceGroup --name $Config.WebAppName @slotArgs `
       --linux-fx-version $Config.NodeRuntime --always-on true --http20-enabled true --min-tls-version 1.2 `
       --ftps-state Disabled --startup-file 'npm start' --generic-configurations "@$healthFile"
+    # Application logging to the file system, so Monitoring → Log stream shows the console output.
+    Invoke-AzQuiet webapp log config --resource-group $Config.ResourceGroup --name $Config.WebAppName @slotArgs `
+      --docker-container-logging filesystem
     $identity = Invoke-Az webapp identity assign --resource-group $Config.ResourceGroup --name $Config.WebAppName @slotArgs
     # Basic-auth publishing off (FTP and SCM): the workflows deploy with OpenID Connect (step 10).
     $parent = if ($slot) { "sites/$($Config.WebAppName)/slots/$slot" } else { "sites/$($Config.WebAppName)" }
@@ -62,7 +65,7 @@ try {
       Invoke-AzQuiet resource update --resource-group $Config.ResourceGroup --namespace Microsoft.Web --parent $parent `
         --resource-type basicPublishingCredentialsPolicies --name $policy --set properties.allow=false
     }
-    Write-Updated "$label`: $($Config.NodeRuntime), HTTPS only, always on, HTTP/2, TLS 1.2, FTP off, startup 'npm start', health check /server/ready, basic auth off, identity $($identity.principalId)"
+    Write-Updated "$label`: $($Config.NodeRuntime), HTTPS only, always on, HTTP/2, TLS 1.2, FTP off, startup 'npm start', health check /server/ready, container logs to file system, basic auth off, identity $($identity.principalId)"
   }
 } finally {
   Remove-Item $healthFile -ErrorAction SilentlyContinue

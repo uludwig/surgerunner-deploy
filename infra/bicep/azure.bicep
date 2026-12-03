@@ -346,6 +346,22 @@ resource webSlots 'Microsoft.Web/sites/slots@2023-12-01' = [for (slot, i) in slo
   }
 }]
 
+// App Service logs → Application logging: File System on each site, so Monitoring → Log stream
+// shows the container's console output (on Linux it shows nothing without it). 35 MB, 7 days.
+var containerLogs = { httpLogs: { fileSystem: { enabled: true, retentionInMb: 35, retentionInDays: 7 } } }
+
+resource webLogs 'Microsoft.Web/sites/config@2023-12-01' = {
+  parent: web
+  name: 'logs'
+  properties: containerLogs
+}
+
+resource slotLogs 'Microsoft.Web/sites/slots/config@2023-12-01' = [for i in range(0, length(slots)): {
+  parent: webSlots[i]
+  name: 'logs'
+  properties: containerLogs
+}]
+
 resource slotFtpPolicy 'Microsoft.Web/sites/slots/basicPublishingCredentialsPolicies@2023-12-01' = [for i in range(0, length(slots)): {
   parent: webSlots[i]
   name: 'ftp'

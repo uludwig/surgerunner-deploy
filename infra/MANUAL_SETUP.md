@@ -236,7 +236,9 @@ SurgeRunnerLogs_CL | where Environment == "prod" | order by TimeGenerated desc
 requests | where url has "surgerunner-contoso-dev.azurewebsites.net" | order by timestamp desc
 ```
 
-For a live tail of one slot, use that site's or slot's Monitoring → Log stream.
+For a live tail of one slot, use that site's or slot's Monitoring → Log stream. It stays empty until
+**App Service logs → Application logging** is **File System** on that site or slot (step 6 sets it;
+by hand: `az webapp log config -g <resource group> -n <web app> [--slot <slot>] --docker-container-logging filesystem`).
 
 ## 6. App Service plan, web app and slots
 
@@ -257,9 +259,12 @@ Create a resource → Web App.
   3. Settings → Identity → System assigned → Status **On** → Save. Write down the Object (principal) ID
      → `<prod-principal-id>`.
   4. Overview: write down the Default domain → `<prod-host>`.
+  5. Monitoring → App Service logs → Application logging **File System**, quota 35 MB, retention 7
+     days. Save. (Without it Log stream stays empty.)
 - Deployment → Deployment slots → Add slot `dev` (do not clone settings), then `staging`.
-  Open each slot and repeat the four sub-steps above: General settings, health check, identity on
-  (→ `<dev-principal-id>`, `<staging-principal-id>`), default domain (→ `<dev-host>`, `<staging-host>`).
+  Open each slot and repeat the five sub-steps above: General settings, health check, identity on
+  (→ `<dev-principal-id>`, `<staging-principal-id>`), default domain (→ `<dev-host>`, `<staging-host>`),
+  App Service logs.
 
 Finally, back in Entra: App registrations → `SurgeRunner` → Authentication → Single-page
 application → Add URI, three times: `https://<prod-host>`, `https://<staging-host>`, `https://<dev-host>`.

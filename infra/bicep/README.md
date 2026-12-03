@@ -29,7 +29,9 @@ pipeline) and steps 6 to 8. Or let Harness run this template too: the whole
 ## The Bicep path, step by step
 
 Run everything in [Azure Cloud Shell](https://shell.azure.com) (Bash), as a Global Administrator
-who is also Owner of the subscription or resource group. On a resource group the scripts already
+who is also Owner of the subscription or resource group, after `az login --use-device-code`: the
+Microsoft Graph resources need a fresh interactive sign-in, and with Cloud Shell's automatic one
+the deployment fails with `Authorization_RequestDenied` on the Graph service principal. On a resource group the scripts already
 built, read [Running it on a setup the scripts built](#running-it-on-a-setup-the-scripts-built)
 first.
 
