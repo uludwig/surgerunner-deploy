@@ -7,7 +7,7 @@
 //   az deployment group create -g rg-surgerunner -f infra/bicep/main.bicep -p infra/bicep/main.bicepparam
 //
 // The "Deploy to Azure" button uses azure.bicep alone, followed by the
-// nextStep command it prints (entra.bicep). See README.md in this folder.
+// step3Command command it prints (entra.bicep). See README.md in this folder.
 targetScope = 'resourceGroup'
 
 extension microsoftGraphV1

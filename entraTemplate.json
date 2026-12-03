@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "9682111806205093042"
+      "templateHash": "14045146970978124028"
     }
   },
   "parameters": {
@@ -78,9 +78,9 @@
     },
     "deployAppUniqueName": {
       "type": "string",
-      "defaultValue": "surgerunner-github-deploy",
+      "defaultValue": "[format('{0}-github-deploy', parameters('webAppName'))]",
       "metadata": {
-        "description": "Entra uniqueName of the deployment app registration; change it to run two SurgeRunner installs in one tenant."
+        "description": "Entra uniqueName of the deployment app registration; one per web app, so two installs in one tenant never share it."
       }
     }
   },

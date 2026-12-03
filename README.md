@@ -54,7 +54,7 @@ Write these down as you go; later steps ask for them.
 | Application (client) ID of the sign-in app | step 1 |
 | Object ID of the admin group | step 1 |
 | Resource group and web app name | step 2, your choice |
-| `nextStep`, `prodHost`, `devHost`, `stagingHost` | step 2, the deployment's **Outputs** |
+| `step3Command`, `prodHost`, `devHost`, `stagingHost` | step 2, the deployment's **Outputs** |
 | `deployClientId`, `tenantId`, `subscriptionId` (GitHub install) or `deployPackageCommand` (package install) | steps 2 and 3, **Outputs** |
 
 Ask your SurgeRunner contact how the application will be installed; step 2 asks:
@@ -99,8 +99,10 @@ needs Owner.
    be private)** asks for the repository as `owner/name`, exactly as they wrote it (capital
    letters matter); **From a package link** asks nothing.
 4. **Review + create → Create.** It takes 10 to 15 minutes, mostly Cosmos DB.
-5. When it says **Your deployment is complete**, open **Outputs** (left menu) and copy the values
-   from the table above.
+5. When it says **Your deployment is complete**, click **Outputs** in the deployment's **left
+   menu** (under Overview and Inputs) and copy the values from the table above. The portal's own
+   **Next steps** section on that page only offers **Go to resource group**; the command for step 3
+   is the `step3Command` output.
 
 If the deployment fails, delete the resource group and start again from the button in a new
 browser tab: the portal's **Redeploy** reuses the same group and fails the same way. The usual
@@ -111,8 +113,10 @@ cause is a web app name that is already taken.
 1. In the portal, open **Cloud Shell** (the `>_` icon in the top bar), choose **Bash**, signed in
    as a **Global Administrator** (or a Privileged Role Administrator who is also Owner of the
    resource group).
-2. Paste the `nextStep` value from the Outputs and press Enter. It is one
-   `az deployment group create ...` command and takes about a minute.
+2. Paste the `step3Command` value from the Outputs of step 2 and press Enter. It is one
+   `az deployment group create ...` command and takes about a minute. For a GitHub install it
+   ends by printing its own outputs, among them `deployClientId`; later you find them under the
+   resource group → **Deployments** → `surgerunner-entra` → **Outputs**.
 
 It grants the permissions in the table above to the three identities and, for a GitHub install,
 creates the deploy identity. To check: Entra admin center → **Enterprise applications** → filter

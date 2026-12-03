@@ -422,11 +422,11 @@ output appInsightsConnectionString string = appInsights.properties.ConnectionStr
 output adminGroupId string = adminGroupId
 output tenantId string = tenantId
 output subscriptionId string = subscription().subscriptionId
-var nextStepRepository = empty(githubRepository) ? '<owner>/<repo>' : githubRepository
-var nextStepDeployIdentity = codeDelivery == 'github' ? 'githubRepository=${nextStepRepository}' : 'createGitHubDeployIdentity=false'
+var step3Repository = empty(githubRepository) ? '<owner>/<repo>' : githubRepository
+var step3DeployIdentity = codeDelivery == 'github' ? 'githubRepository=${step3Repository}' : 'createGitHubDeployIdentity=false'
 
 @description('Run this in Azure Cloud Shell as a Global Administrator to grant the Graph roles and (codeDelivery github) create the GitHub deployment identity.')
-output nextStep string = 'az deployment group create -g ${resourceGroup().name} -n surgerunner-entra --template-uri ${deployRepoBaseUrl}/entraTemplate.json -p webAppName=${web.name} prodPrincipalId=${web.identity.principalId} devPrincipalId=${webSlots[0].identity.principalId} stagingPrincipalId=${webSlots[1].identity.principalId} ${nextStepDeployIdentity}'
+output step3Command string = 'az deployment group create -g ${resourceGroup().name} -n surgerunner-entra --template-uri ${deployRepoBaseUrl}/entraTemplate.json -p webAppName=${web.name} prodPrincipalId=${web.identity.principalId} devPrincipalId=${webSlots[0].identity.principalId} stagingPrincipalId=${webSlots[1].identity.principalId} ${step3DeployIdentity}'
 
 @description('codeDelivery package: run this in Azure Cloud Shell (Owner or Website Contributor on the web app) with the package link you were given, to install or update SurgeRunner. The link is read once; the web app keeps its own copy.')
 output deployPackageCommand string = codeDelivery == 'package' ? 'az webapp deploy -g ${resourceGroup().name} -n ${web.name} --type zip --src-url "<package link>"' : ''

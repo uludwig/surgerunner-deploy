@@ -192,7 +192,7 @@
             "visible": true,
             "options": {
               "icon": "Info",
-              "text": "The deployment takes ten to fifteen minutes. When it finishes, open its Outputs: nextStep is one Azure Cloud Shell command that grants the Microsoft Graph permissions to the web app's identities and, for a GitHub install, creates the identity the release pipeline deploys with (run it as a Global Administrator). Then add prodHost, stagingHost and devHost as redirect URIs on the app registration. GitHub install: put deployClientId, tenantId and subscriptionId in the repository's secrets. Package install: run deployPackageCommand with your package link."
+              "text": "The deployment takes ten to fifteen minutes. When it finishes, open Outputs in the deployment's left menu (not the portal's Next steps section): step3Command is one Azure Cloud Shell command that grants the Microsoft Graph permissions to the web app's identities and, for a GitHub install, creates the identity the release pipeline deploys with (run it as a Global Administrator). Then add prodHost, stagingHost and devHost as redirect URIs on the app registration. GitHub install: put deployClientId, tenantId and subscriptionId in the repository's secrets. Package install: run deployPackageCommand with your package link."
             }
           }
         ]

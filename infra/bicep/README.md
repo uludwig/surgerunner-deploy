@@ -110,7 +110,7 @@ GitHub → Actions → **Deploy dev slot** → Run workflow, then
 (Basics: names, plan size, time zone; Entra ID: the two ids; After deployment: what to do next).
 
 **The Deploy to Azure button** runs `azure.bicep` from the portal for customers, then prints one
-Cloud Shell command (its `nextStep` output, which is `entra.bicep`). The steps left for the
+Cloud Shell command (its `step3Command` output, which is `entra.bicep`). The steps left for the
 customer are the same as above; [../deploy-repo/README.md](../../README.md) is their
 copy of this page. The button fetches the compiled templates from the public deploy repository
 `uludwig/surgerunner-deploy` (docs/DEPLOY_REPO.md). Its **Application

@@ -1,7 +1,7 @@
 // SurgeRunner Entra pieces: setup steps 9 and 10 (Azure side), as numbered in
 // infra/MANUAL_SETUP.md, through the Microsoft Graph Bicep extension
 // (bicepconfig.json next to this file). Run after azure.bicep, by a Global
-// Administrator who is also Owner of the resource group: the nextStep output
+// Administrator who is also Owner of the resource group: the step3Command output
 // of azure.bicep is the exact command. main.bicep runs both in one go.
 targetScope = 'resourceGroup'
 
@@ -34,8 +34,8 @@ param githubRepository string = ''
 @description('GitHub environments the deploy workflows use; one federated credential each.')
 param githubEnvironments string[] = ['dev', 'staging', 'production']
 
-@description('Entra uniqueName of the deployment app registration; change it to run two SurgeRunner installs in one tenant.')
-param deployAppUniqueName string = 'surgerunner-github-deploy'
+@description('Entra uniqueName of the deployment app registration; one per web app, so two installs in one tenant never share it.')
+param deployAppUniqueName string = '${webAppName}-github-deploy'
 
 var principalIds = [prodPrincipalId, devPrincipalId, stagingPrincipalId]
 

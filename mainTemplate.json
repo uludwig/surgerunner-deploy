@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "5303762451342442087"
+      "templateHash": "779945391822271055"
     }
   },
   "parameters": {
@@ -255,8 +255,8 @@
     "storageBlobDataContributor": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')]",
     "cosmosDataContributor": "[format('{0}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002', resourceId('Microsoft.DocumentDB/databaseAccounts', variables('cosmosName')))]",
     "monitoringMetricsPublisher": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '3913510d-42f4-4e42-8a64-420c390055eb')]",
-    "nextStepRepository": "[if(empty(parameters('githubRepository')), '<owner>/<repo>', parameters('githubRepository'))]",
-    "nextStepDeployIdentity": "[if(equals(parameters('codeDelivery'), 'github'), format('githubRepository={0}', variables('nextStepRepository')), 'createGitHubDeployIdentity=false')]"
+    "step3Repository": "[if(empty(parameters('githubRepository')), '<owner>/<repo>', parameters('githubRepository'))]",
+    "step3DeployIdentity": "[if(equals(parameters('codeDelivery'), 'github'), format('githubRepository={0}', variables('step3Repository')), 'createGitHubDeployIdentity=false')]"
   },
   "resources": [
     {
@@ -746,12 +746,12 @@
       "type": "string",
       "value": "[subscription().subscriptionId]"
     },
-    "nextStep": {
+    "step3Command": {
       "type": "string",
       "metadata": {
         "description": "Run this in Azure Cloud Shell as a Global Administrator to grant the Graph roles and (codeDelivery github) create the GitHub deployment identity."
       },
-      "value": "[format('az deployment group create -g {0} -n surgerunner-entra --template-uri {1}/entraTemplate.json -p webAppName={2} prodPrincipalId={3} devPrincipalId={4} stagingPrincipalId={5} {6}', resourceGroup().name, parameters('deployRepoBaseUrl'), parameters('webAppName'), reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2023-12-01', 'full').identity.principalId, reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[0]), '2023-12-01', 'full').identity.principalId, reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[1]), '2023-12-01', 'full').identity.principalId, variables('nextStepDeployIdentity'))]"
+      "value": "[format('az deployment group create -g {0} -n surgerunner-entra --template-uri {1}/entraTemplate.json -p webAppName={2} prodPrincipalId={3} devPrincipalId={4} stagingPrincipalId={5} {6}', resourceGroup().name, parameters('deployRepoBaseUrl'), parameters('webAppName'), reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2023-12-01', 'full').identity.principalId, reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[0]), '2023-12-01', 'full').identity.principalId, reference(resourceId('Microsoft.Web/sites/slots', parameters('webAppName'), variables('slots')[1]), '2023-12-01', 'full').identity.principalId, variables('step3DeployIdentity'))]"
     },
     "deployPackageCommand": {
       "type": "string",
