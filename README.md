@@ -1,147 +1,183 @@
 # Deploy SurgeRunner to Azure
 
-SurgeRunner is a SharePoint and OneDrive analysis and administration platform that runs inside
-your own Azure subscription and Microsoft Entra tenant: your administrators sign in with their
-work accounts and every crawl result stays in your tenant. This repository holds everything needed
-to build the Azure side: templates, setup scripts, App Service settings and the step-by-step guide.
-The application itself is delivered separately (step 5).
+SurgeRunner is a SharePoint and OneDrive analysis and administration app that runs in **your own**
+Azure subscription and Microsoft Entra tenant. Your administrators sign in with their work
+accounts, and every crawl result stays in your tenant.
+
+This repository sets up the Azure side. It takes about 45 minutes, most of it waiting, and three
+people's roles (one person can hold all three). The SurgeRunner application itself is installed
+afterwards by your SurgeRunner contact, or by you from a package link they send.
 
 [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fuludwig%2Fsurgerunner-deploy%2Fmain%2FmainTemplate.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fuludwig%2Fsurgerunner-deploy%2Fmain%2FcreateUiDefinition.json)
 
-The version these files belong to is in [VERSION](VERSION). Each release is also a tag (`v0.1.18`
-and so on): to install the templates of a specific release, open the README on that tag and use
-its button.
+## The whole setup at a glance
 
-## What gets created
+| Step | What | Who | Time |
+| --- | --- | --- | --- |
+| [1](#step-1-create-the-sign-in-app-and-the-admin-group) | Create the sign-in app registration and the admin group | Application Administrator | 5 min |
+| [2](#step-2-click-deploy-to-azure) | Click **Deploy to Azure**: every Azure resource, the managed identities and their Azure roles | Owner of the subscription or resource group | 15 min |
+| [3](#step-3-grant-the-microsoft-graph-and-sharepoint-permissions) | Run one command: Microsoft Graph and SharePoint permissions | Global Administrator | 2 min |
+| [4](#step-4-add-the-redirect-uris) | Add the three site addresses to the sign-in app | Application Administrator | 2 min |
+| [5](#step-5-install-the-application) | Install the application | your SurgeRunner contact, or you | 5 min |
+| [6](#step-6-sign-in) | Sign in and check health | an admin group member | 5 min |
 
-One resource group, created new, with managed identities only (no account keys or connection
-strings in the app):
+## What the templates set up for you, and what they don't
 
-- App Service (Linux, Node 24) with `dev` and `staging` deployment slots
-- Cosmos DB (serverless) with one database per slot
-- Storage account with hierarchical namespace (the data lake: `raw`, `curated`, `latest`)
-- Log Analytics, Application Insights, and a data collection rule for the server's own logs
-- The role assignments the three site identities need on Storage, Cosmos DB and the log rule
+SurgeRunner reads your tenant as **its own managed identities**: the App Service has three sites
+(production, `dev`, `staging`), and each one gets a system-assigned identity. No passwords,
+secrets or keys are created or stored anywhere.
 
-Azure bills these resources on your subscription; a P1v3 plan is most of the cost.
-
-## Who you need
-
-| Who | Role | For |
+| | Done for you | By |
 | --- | --- | --- |
-| Entra admin | Application Administrator | step 1: the sign-in app registration and the admin group |
-| Azure admin | Owner of the subscription or of the resource group | step 2: the template assigns roles |
-| Entra admin | Global Administrator (or Privileged Role Administrator) | step 3: Microsoft Graph and SharePoint permissions for the web app's identities |
+| Azure resources | App Service plan and web app with `dev` and `staging` slots; Cosmos DB (serverless); storage account with hierarchical namespace (the data lake); Log Analytics, Application Insights and a data collection rule for the app's logs; every app setting | step 2 |
+| Managed identities | One system-assigned identity per site (three in all) | step 2 |
+| Azure roles for the identities | **Storage Blob Data Contributor** on the storage account, **Cosmos DB Built-in Data Contributor** on the Cosmos DB account, **Monitoring Metrics Publisher** on the log rule; nothing else in your subscription | step 2 |
+| Microsoft Graph permissions for the identities | Application permissions, read-only: `User.Read.All`, `GroupMember.Read.All`, `Files.Read.All`, `Sites.Read.All`, `Reports.Read.All`. Granted directly, so there is no separate "Grant admin consent" click | step 3 |
+| SharePoint permission for the identities | `Sites.FullControl.All` (Office 365 SharePoint Online): for SharePoint calls Graph cannot make (site inventory, permission searches, sharing link dates) and for the module that adds or removes site administrators, which only runs after an administrator confirms it | step 3 |
+| Deploy identity (GitHub install only) | An app registration `SurgeRunner GitHub deploy` with **Website Contributor** on this one web app, signed in by short-lived federated tokens from one GitHub repository; no secret | step 3 |
 
-## Steps
+**Not done by the templates**, and covered in the steps below:
 
-### 1. Entra ID, before you click (5 minutes)
+- The **sign-in app registration** your users sign in through, and the **admin group** whose members may use SurgeRunner (step 1).
+- The sign-in app's **redirect URIs**, which need the site addresses the deployment creates (step 4).
 
-1. Entra admin center → Identity → Applications → **App registrations** → New registration.
-   Name `SurgeRunner`, single tenant, redirect URI platform **Single-page application** with
-   `http://localhost:3001`. Register.
-2. On its Overview copy the **Application (client) ID**; the wizard asks for it.
-3. **Expose an API** → Application ID URI → Add → accept the default `api://<client id>` → Save.
-   Add a scope named `access_as_user`, admins and users can consent, display name
-   "Access SurgeRunner as the signed-in user".
-4. Groups → New group: Security, named for example `SurgeRunner Admins`, with the people who may
-   use SurgeRunner. Only its members can open the app. Copy its **Object ID**; the wizard asks for it.
+Optional, later: Power BI workspace access for the identities, and moving a site from its managed
+identity to an app registration (needed only for SharePoint service prioritization); both are in
+[infra/MANUAL_SETUP.md](infra/MANUAL_SETUP.md).
 
-Prefer a script? [infra/scripts/setup/01-entra.ps1](infra/scripts/setup/01-entra.ps1) does the same
-from Azure Cloud Shell (see [Other ways to install](#other-ways-to-install)).
+## Before you start
 
-### 2. Click Deploy to Azure (15 minutes, mostly waiting)
+Write these down as you go; later steps ask for them.
 
-Sign in as Owner of the subscription or of the resource group you pick. Choose the subscription,
-a new resource group, a region, the plan size, a web app name that is free on
-`azurewebsites.net` (for example `surgerunner-contoso`), and paste the two ids from step 1. On the
-**Application code** tab, say how SurgeRunner will be installed:
+| Value | From |
+| --- | --- |
+| Application (client) ID of the sign-in app | step 1 |
+| Object ID of the admin group | step 1 |
+| Resource group and web app name | step 2, your choice |
+| `nextStep`, `prodHost`, `devHost`, `stagingHost` | step 2, the deployment's **Outputs** |
+| `deployClientId`, `tenantId`, `subscriptionId` (GitHub install) or `deployPackageCommand` (package install) | steps 2 and 3, **Outputs** |
 
-- **From our SurgeRunner GitHub repository**: you have a private copy of SurgeRunner on GitHub,
-  and its deploy workflows install the code. Enter it as `owner/name`.
-- **From a package link**: the SurgeRunner publisher sends you a download link per release.
+Ask your SurgeRunner contact how the application will be installed: **from GitHub** (they give you
+the repository name, `owner/name`) or **from a package link**. Step 2 asks.
+
+## Step 1. Create the sign-in app and the admin group
+
+In the [Entra admin center](https://entra.microsoft.com), as an Application Administrator:
+
+1. **Applications → App registrations → New registration.** Name `SurgeRunner`; supported account
+   types **Accounts in this organizational directory only**; redirect URI platform
+   **Single-page application (SPA)**, value `http://localhost:3001`. **Register.**
+2. On its **Overview**, copy the **Application (client) ID**.
+3. **Expose an API → Application ID URI → Add**, keep the proposed `api://<client id>`, **Save**.
+   Then **Add a scope**: name `access_as_user`, who can consent **Admins and users**, admin consent
+   display name `Access SurgeRunner as the signed-in user`, **Add scope**.
+4. **Groups → All groups → New group.** Type **Security**, name `SurgeRunner Admins`, add the
+   people who will use SurgeRunner as members. **Create**, open it and copy its **Object ID**.
+   Only members of this group can open SurgeRunner.
+
+Prefer a script? [infra/scripts/setup/01-entra.ps1](infra/scripts/setup/01-entra.ps1) does the
+same from Azure Cloud Shell.
+
+## Step 2. Click Deploy to Azure
+
+Click the **Deploy to Azure** button at the top of this page, signed in as an **Owner** of the
+subscription (or of an existing, empty resource group): the template assigns Azure roles, which
+needs Owner.
+
+1. **Basics:** subscription; resource group **Create new** (for example `rg-surgerunner`);
+   region; name prefix (keep `surgerunner`); web app name, which must be free across
+   `azurewebsites.net` (for example `surgerunner-contoso`); plan size (**P1v3** for tenant-wide
+   crawls, **P0v3** for a pilot); time zone for schedules.
+2. **Entra ID:** paste the Application (client) ID and the admin group's Object ID from step 1.
+3. **Application code:** what your SurgeRunner contact told you. **From our SurgeRunner GitHub
+   repository** asks for the repository as `owner/name`; **From a package link** asks nothing.
+4. **Review + create → Create.** It takes 10 to 15 minutes, mostly Cosmos DB.
+5. When it says **Your deployment is complete**, open **Outputs** (left menu) and copy the values
+   from the table above.
 
 If the deployment fails, delete the resource group and start again from the button in a new
-tab: the portal's Redeploy reruns the same parameters into the same group and fails the same way.
+browser tab: the portal's **Redeploy** reuses the same group and fails the same way. The usual
+cause is a web app name that is already taken.
 
-### 3. Grant the permissions (2 minutes)
+## Step 3. Grant the Microsoft Graph and SharePoint permissions
 
-Open the finished deployment's **Outputs** and copy `nextStep`. It is one command. Run it in
-**Azure Cloud Shell** (the terminal icon at the top of the portal) signed in as a
-**Global Administrator**. It grants the web app's identities these application permissions:
+1. In the portal, open **Cloud Shell** (the `>_` icon in the top bar), choose **Bash**, signed in
+   as a **Global Administrator** (or a Privileged Role Administrator who is also Owner of the
+   resource group).
+2. Paste the `nextStep` value from the Outputs and press Enter. It is one
+   `az deployment group create ...` command and takes about a minute.
 
-- Microsoft Graph, read-only: `User.Read.All`, `GroupMember.Read.All`, `Files.Read.All`,
-  `Sites.Read.All`, `Reports.Read.All`
-- SharePoint: `Sites.FullControl.All`, used for the SharePoint calls Graph cannot make (site
-  inventory, permission searches, sharing link dates) and by the module that adds or removes site
-  administrators, which only runs after an administrator confirms it
+It grants the permissions in the table above to the three identities and, for a GitHub install,
+creates the deploy identity. To check: Entra admin center → **Enterprise applications** → filter
+**Application type: Managed Identities** → open the web app's name → **Permissions** lists the
+Microsoft Graph and SharePoint permissions.
 
-For a GitHub install it also creates the identity the deploy workflows use: an app registration
-named `SurgeRunner GitHub deploy` that can do nothing in your tenant except deploy code to this one
-web app, through short-lived federated tokens, with no secret stored anywhere.
+## Step 4. Add the redirect URIs
 
-### 4. Redirect URIs (2 minutes)
+Entra admin center → **App registrations** → `SurgeRunner` → **Authentication** → under
+**Single-page application**, **Add URI** three times: `https://<prodHost>`,
+`https://<stagingHost>` and `https://<devHost>`, with the values from the Outputs. **Save.**
 
-App registrations → `SurgeRunner` → Authentication → Single-page application → add
-`https://<prodHost>`, `https://<stagingHost>` and `https://<devHost>` from the Outputs. Save.
+## Step 5. Install the application
 
-### 5. Install the application
+**GitHub install** (your SurgeRunner contact deploys): send them `deployClientId`, `tenantId`,
+`subscriptionId`, the resource group and the web app name. These are identifiers, not secrets;
+they only let that one GitHub repository deploy code to this one web app. They tell you when the
+first deployment is done.
 
-**GitHub install.** In your SurgeRunner repository → Settings → Secrets and variables → Actions:
-
-1. Secrets: `AZURE_CLIENT_ID` = `deployClientId`, `AZURE_TENANT_ID` = `tenantId`,
-   `AZURE_SUBSCRIPTION_ID` = `subscriptionId` (all three from the Outputs).
-2. Variables: `APP_NAME` = `webAppName` and `RESOURCE_GROUP` = your resource group.
-3. Environments: create `dev`, `staging` and `production`.
-4. Actions → **Deploy dev slot** → Run workflow. Pushes to `develop` deploy the dev slot, pushes to
-   `main` deploy staging, and **Swap staging into production** releases to production.
-
-**Package install.** Copy `deployPackageCommand` from the Outputs, put the package link you were
-sent in place of `<package link>`, and run it in Azure Cloud Shell:
+**Package install** (you deploy): copy `deployPackageCommand` from the Outputs, replace
+`<package link>` with the link you were sent (keep the quotes), and run it in Cloud Shell as Owner
+of the resource group:
 
 ```bash
 az webapp deploy -g <resource group> -n <web app> --type zip --src-url "<package link>"
 ```
 
-App Service downloads the package once and keeps its own copy, so the link may expire afterwards.
-To update, run the same command with the next release's link.
+App Service downloads the package once and keeps its own copy, so the link can expire afterwards.
+To update later, run the same command with the new release's link.
 
-### 6. First sign-in
+## Step 6. Sign in
 
-Open `https://<prodHost>` (for a GitHub install, the dev host first), sign in as a member of the
-admin group, accept the consent prompt, and start a run from **Runs → Start run → OneDrive
-report**. Admin → Health shows every dependency green; `cosmos` or `lake` degraded in the first
-minutes after the deployment is role propagation and clears on its own.
+Open `https://<prodHost>` (after a GitHub install, your contact may point you at the dev site
+first), sign in as a member of the admin group, accept the consent prompt, and open
+**Admin → Health**: every line should be green. `cosmos` or `lake` not ready in the first minutes
+is the step 2 role assignments still taking effect, and clears on its own; `graph` not ready means
+step 3 has not run. Then **Runs → Start run → OneDrive report** for a first run.
 
-Optional: web app → Monitoring → Application Insights → Turn on → select the existing
-`<prefix>-ai` → Apply, and the same on each slot, for request-level telemetry.
+Optional: web app → **Monitoring → Application Insights → Turn on**, select the existing
+`<prefix>-ai`, **Apply**, and the same on each slot, for request-level telemetry.
 
-## Other ways to install
+## Other ways to set up
 
-Every path builds the same resources. [infra/README.md](infra/README.md) compares them:
+Every path builds the same resources and identities. [infra/README.md](infra/README.md) compares
+them:
 
-- **PowerShell scripts from Azure Cloud Shell**: [infra/scripts/setup](infra/scripts/setup/), with
-  [infra/MANUAL_SETUP.md](infra/MANUAL_SETUP.md) as the guide beside them.
+- **PowerShell scripts from Azure Cloud Shell**, one script per step, safe to run again:
+  [infra/scripts/setup](infra/scripts/setup/), with [infra/MANUAL_SETUP.md](infra/MANUAL_SETUP.md)
+  beside them.
 
   ```powershell
   git clone https://github.com/uludwig/surgerunner-deploy.git surgerunner
   cd surgerunner/infra/scripts/setup
-  code config.ps1      # your names; WebAppName '' picks a unique one
+  code config.ps1      # your names; empty web app, storage and Cosmos names are made unique
   ./setup.ps1
   ```
 
-- **Bicep from a shell**, both templates in one command: [infra/bicep/README.md](infra/bicep/README.md).
-- **Harness pipelines**: [infra/harness/README.md](infra/harness/README.md). The provision
-  pipeline works from this repository; the deploy pipelines need your SurgeRunner repository.
-- **By hand in the portal**: [infra/MANUAL_SETUP.md](infra/MANUAL_SETUP.md), top to bottom, with
-  the App Service settings to paste from [infra/appsettings](infra/appsettings/).
+- **Bicep from a shell**, steps 2 and 3 in one command, and it can create the admin group:
+  [infra/bicep/README.md](infra/bicep/README.md).
+- **Harness pipelines**: [infra/harness/README.md](infra/harness/README.md).
+- **By hand in the portal**: [infra/MANUAL_SETUP.md](infra/MANUAL_SETUP.md), top to bottom, with the
+  App Service settings to paste from [infra/appsettings](infra/appsettings/).
 
 ## Removing SurgeRunner
 
-Delete the resource group, the app registrations (`SurgeRunner`, and `SurgeRunner GitHub deploy`
-for a GitHub install) and the admin group. Nothing else is left behind.
+Delete the resource group, the app registrations `SurgeRunner` (and `SurgeRunner GitHub deploy`
+after a GitHub install) and the admin group. Deleting the resource group removes the three managed
+identities and every permission granted to them.
 
 ## About this repository
 
-It is published automatically from each SurgeRunner release and accepts no pull requests. Ask the
-SurgeRunner publisher for help with an installation. See [LICENSE](LICENSE) for the terms.
+The version these files belong to is in [VERSION](VERSION); every release is also a tag (`v0.1.21`
+and so on), and the button on a tag's README deploys that release's templates. This repository is
+published automatically from each SurgeRunner release and accepts no pull requests; ask your
+SurgeRunner contact for help. Terms: [LICENSE](LICENSE).

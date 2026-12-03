@@ -233,7 +233,7 @@ The site and both slots share the workspace, the table and `surgerunner-ai`. To 
 SurgeRunnerLogs_CL | where Environment == "prod" | order by TimeGenerated desc
 
 // Application Insights requests: each slot has its own host name
-requests | where url has "surgerunner-app-dev.azurewebsites.net" | order by timestamp desc
+requests | where url has "surgerunner-contoso-dev.azurewebsites.net" | order by timestamp desc
 ```
 
 For a live tail of one slot, use that site's or slot's Monitoring → Log stream.
