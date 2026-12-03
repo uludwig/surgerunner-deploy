@@ -57,8 +57,14 @@ Write these down as you go; later steps ask for them.
 | `nextStep`, `prodHost`, `devHost`, `stagingHost` | step 2, the deployment's **Outputs** |
 | `deployClientId`, `tenantId`, `subscriptionId` (GitHub install) or `deployPackageCommand` (package install) | steps 2 and 3, **Outputs** |
 
-Ask your SurgeRunner contact how the application will be installed: **from GitHub** (they give you
-the repository name, `owner/name`) or **from a package link**. Step 2 asks.
+Ask your SurgeRunner contact how the application will be installed; step 2 asks:
+
+- **From a GitHub repository.** Your SurgeRunner contact keeps the application in a GitHub
+  repository, usually a **private** one set up for your organization, and its GitHub Actions
+  deploy each release to your web app. They give you its name as `owner/name`. You do not need
+  access to it, and nobody needs a GitHub account in your organization.
+- **From a package link.** Each release is a download link to one `.zip` file; whoever has the
+  link installs it with one Cloud Shell command.
 
 ## Step 1. Create the sign-in app and the admin group
 
@@ -89,8 +95,9 @@ needs Owner.
    `azurewebsites.net` (for example `surgerunner-contoso`); plan size (**P1v3** for tenant-wide
    crawls, **P0v3** for a pilot); time zone for schedules.
 2. **Entra ID:** paste the Application (client) ID and the admin group's Object ID from step 1.
-3. **Application code:** what your SurgeRunner contact told you. **From our SurgeRunner GitHub
-   repository** asks for the repository as `owner/name`; **From a package link** asks nothing.
+3. **Application code:** what your SurgeRunner contact told you. **From a GitHub repository (can
+   be private)** asks for the repository as `owner/name`, exactly as they wrote it (capital
+   letters matter); **From a package link** asks nothing.
 4. **Review + create → Create.** It takes 10 to 15 minutes, mostly Cosmos DB.
 5. When it says **Your deployment is complete**, open **Outputs** (left menu) and copy the values
    from the table above.
@@ -121,9 +128,10 @@ Entra admin center → **App registrations** → `SurgeRunner` → **Authenticat
 ## Step 5. Install the application
 
 **GitHub install** (your SurgeRunner contact deploys): send them `deployClientId`, `tenantId`,
-`subscriptionId`, the resource group and the web app name. These are identifiers, not secrets;
-they only let that one GitHub repository deploy code to this one web app. They tell you when the
-first deployment is done.
+`subscriptionId`, the resource group and the web app name. These are identifiers, not secrets:
+the deploy identity from step 3 accepts sign-ins only from GitHub Actions runs of that one
+repository (private or public), and can only deploy code to this one web app. Your contact puts
+them in the repository's settings and runs the first deployment; they tell you when it is done.
 
 **Package install** (you deploy): copy `deployPackageCommand` from the Outputs, replace
 `<package link>` with the link you were sent (keep the quotes), and run it in Cloud Shell as Owner

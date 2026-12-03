@@ -143,19 +143,19 @@
             "visible": true,
             "options": {
               "icon": "Info",
-              "text": "This deployment creates empty web app slots. The SurgeRunner application is installed afterwards, either by the deploy workflows of your private SurgeRunner GitHub repository or from a package link the SurgeRunner publisher sends you."
+              "text": "This deployment creates empty web app slots. SurgeRunner is installed afterwards, either by the deploy workflows of a GitHub repository (it can be private; usually your SurgeRunner contact's) or from a package link they send you."
             }
           },
           {
             "name": "codeDelivery",
             "type": "Microsoft.Common.OptionsGroup",
             "label": "How will SurgeRunner be installed?",
-            "defaultValue": "From our SurgeRunner GitHub repository",
-            "toolTip": "GitHub: the follow-up command creates a deploy identity that only that repository's workflows can use. Package link: no deploy identity; you install and update with one Cloud Shell command.",
+            "defaultValue": "From a GitHub repository (can be private)",
+            "toolTip": "GitHub: the follow-up command creates a deploy identity that only that repository's workflows can use, to deploy to this web app. Package link: no deploy identity; whoever has the link installs and updates with one Cloud Shell command.",
             "constraints": {
               "allowedValues": [
                 {
-                  "label": "From our SurgeRunner GitHub repository",
+                  "label": "From a GitHub repository (can be private)",
                   "value": "github"
                 },
                 {
@@ -172,7 +172,7 @@
             "type": "Microsoft.Common.TextBox",
             "label": "GitHub repository (owner/name)",
             "placeholder": "contoso/surgerunner",
-            "toolTip": "The private repository that holds your copy of SurgeRunner, exactly as GitHub shows it (the match is case-sensitive).",
+            "toolTip": "The repository whose GitHub Actions deploy SurgeRunner here, as owner/name exactly as GitHub shows it (case-sensitive). Your SurgeRunner contact gives you this. Private repositories work.",
             "constraints": {
               "required": true,
               "regex": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
