@@ -51,7 +51,8 @@ Note the Application (client) ID it prints: `<client-id>`.
 ### 2. You do: the parameters
 
 Open [main.bicepparam](main.bicepparam) (`code infra/bicep/main.bicepparam`) and set `clientId` to `<client-id>`. Set `adminGroupId` if the group already exists, or list the
-first admins' object ids in `adminMemberIds`. The other defaults are the names in
+first admins' object ids in `adminMemberIds`. Put your organisation's tags in `tags`
+([Tags](#tags) below). The other defaults are the names in
 [config.ps1](../scripts/setup/config.ps1).
 
 ### 3. Run Bicep (setup steps 2 to 9)
@@ -170,6 +171,41 @@ the parameters or the deployment outputs.
 Use `clientCertificate`, not `clientSecret`, on a slot: SharePoint REST refuses tokens obtained
 with a secret, so the site modules and the sharing link dates stop working with one. To go back,
 set `GRAPH_AUTH_TYPE=managedSystemIdentity` on the site and take it out of `appRegistrationSites`.
+
+## Tags
+
+`tags` (in `main.bicep`, `azure.bicep` and the button's **Tags** step) puts your organisation's
+name-value tags on the resource group and on every Azure resource the template creates: the App
+Service plan, the web app and its `dev` and `staging` slots, the storage account, the Cosmos DB
+account, the Log Analytics workspace, Application Insights, and the data collection endpoint and
+rule. Names may contain spaces and a value may be empty:
+
+```bicep
+param tags = {
+  Application: 'SurgeRunner'
+  Department: 'IT'
+  'IT Owner': 'Jane Doe'
+  Compliance: 'Non-GxP'
+  QualysAgent: ''
+  RPO: '24'
+}
+```
+
+From the command line without a parameter file: `-p tags='{"Application": "SurgeRunner", "IT Owner": "Jane Doe"}'`.
+`tagsByResource` adds tags for one resource type only, keyed by type, for example
+`{ 'Microsoft.Web/sites': { Tier: 'web' } }`; that is the shape the button's Tags step returns.
+
+- A redeployment sets each resource's tags to exactly these, so a tag added in the portal
+  afterwards is removed; keep the list in the parameters. The resource group is the exception:
+  it keeps the tags it has and gets these added (or changed).
+- Not tagged: what lives inside a resource (Cosmos DB databases and containers, the lake
+  containers, the log table) and the role assignments, none of which the portal shows tags for;
+  and the Entra objects (sign-in app, admin group, deploy app, Graph permission grants), which
+  cannot carry Azure tags at all.
+- A tag that names one resource (such as `Name`) can only be set per type with `tagsByResource`,
+  or by hand afterwards with the caveat above.
+- The setup scripts take the same list as `Tags` in [config.ps1](../scripts/setup/config.ps1)
+  and tag the same resources; they add to a resource's tags instead of replacing them.
 
 ## Changing the templates
 

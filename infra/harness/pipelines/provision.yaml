@@ -44,6 +44,10 @@ pipeline:
       type: String
       description: JSON list of sites signed in as an app registration (MANUAL_SETUP.md 9a), for example ["dev"]
       value: "[]"
+    - name: tags
+      type: String
+      description: 'JSON object of the tags for every resource and the resource group, for example {"Application": "SurgeRunner", "IT Owner": "Jane Doe"}'
+      value: "{}"
   stages:
     - stage:
         name: Preview
@@ -79,6 +83,7 @@ pipeline:
                       ADMIN_GROUP_ID: <+pipeline.variables.adminGroupId>
                       PLAN_SKU: <+pipeline.variables.planSku>
                       APP_REGISTRATION_SITES: <+pipeline.variables.appRegistrationSites>
+                      TAGS: <+pipeline.variables.tags>
                     command: |
                       set -euo pipefail
                       cert=$(mktemp); trap 'rm -f "$cert"' EXIT
@@ -89,7 +94,7 @@ pipeline:
                       az bicep install
                       az deployment group what-if -g "$RESOURCE_GROUP" -n surgerunner-azure -f infra/bicep/azure.bicep \
                         -p clientId="$SIGNIN_CLIENT_ID" adminGroupId="$ADMIN_GROUP_ID" planSku="$PLAN_SKU" \
-                           appRegistrationSites="$APP_REGISTRATION_SITES"
+                           appRegistrationSites="$APP_REGISTRATION_SITES" tags="$TAGS"
                   timeout: 20m
     - stage:
         name: Approve
@@ -146,6 +151,7 @@ pipeline:
                       ADMIN_GROUP_ID: <+pipeline.variables.adminGroupId>
                       PLAN_SKU: <+pipeline.variables.planSku>
                       APP_REGISTRATION_SITES: <+pipeline.variables.appRegistrationSites>
+                      TAGS: <+pipeline.variables.tags>
                     command: |
                       set -euo pipefail
                       cert=$(mktemp); trap 'rm -f "$cert"' EXIT
@@ -156,6 +162,6 @@ pipeline:
                       az bicep install
                       az deployment group create -g "$RESOURCE_GROUP" -n surgerunner-azure -f infra/bicep/azure.bicep \
                         -p clientId="$SIGNIN_CLIENT_ID" adminGroupId="$ADMIN_GROUP_ID" planSku="$PLAN_SKU" \
-                           appRegistrationSites="$APP_REGISTRATION_SITES" --output none
+                           appRegistrationSites="$APP_REGISTRATION_SITES" tags="$TAGS" --output none
                       az deployment group show -g "$RESOURCE_GROUP" -n surgerunner-azure --query properties.outputs -o table
                   timeout: 45m

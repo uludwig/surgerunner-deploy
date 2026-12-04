@@ -164,6 +164,15 @@ function Get-ResourceInGroup([string] $ListCommand, [string] $Name) {
   return $null
 }
 
+# Tags from config.ps1 on one resource (or the group), added to the tags it has: tags set by
+# others are kept. Does nothing when config.ps1 has no Tags.
+function Add-SetupTag([string] $ResourceId, [string] $Label) {
+  if (-not $Config.Contains('Tags') -or $Config.Tags.Count -eq 0) { return }
+  $pairs = @(foreach ($name in $Config.Tags.Keys) { "$name=$($Config.Tags[$name])" })
+  Invoke-AzQuiet tag update --resource-id $ResourceId --operation Merge --tags @pairs
+  Write-Updated "tags on $Label ($($Config.Tags.Count))"
+}
+
 # The site and its slots: '' for production, then each slot name.
 function Get-SiteSlots { return @('') + $Script:Slots }
 

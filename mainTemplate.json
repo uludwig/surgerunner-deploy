@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "6500866449906784463"
+      "templateHash": "5195062571217231882"
     }
   },
   "parameters": {
@@ -141,6 +141,20 @@
       "metadata": {
         "description": "Where the published templates live; the next-step output points at entraTemplate.json there."
       }
+    },
+    "tags": {
+      "type": "object",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Tags for every Azure resource this template creates and for the resource group, as name-value pairs, for example {\"CostCenter\": \"1234\", \"Owner\": \"IT\"}. A redeployment sets each resource's tags to exactly these (the resource group keeps tags it already has), so keep them in the parameters rather than adding them by hand."
+      }
+    },
+    "tagsByResource": {
+      "type": "object",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Extra tags per resource type, merged over tags for that type, in the shape the portal wizard's Tags step returns: {\"Microsoft.Web/sites\": {\"Tier\": \"web\"}}. The web app's slots take the Microsoft.Web/sites entry."
+      }
     }
   },
   "variables": {
@@ -195,6 +209,15 @@
     "storageName": "[if(empty(parameters('storageAccountName')), take(toLower(format('{0}lake{1}', parameters('baseName'), uniqueString(resourceGroup().id))), 24), parameters('storageAccountName'))]",
     "cosmosName": "[if(empty(parameters('cosmosAccountName')), toLower(format('{0}-cosmos-{1}', parameters('baseName'), uniqueString(resourceGroup().id))), parameters('cosmosAccountName'))]",
     "duckdbMemoryLimit": "[if(equals(parameters('planSku'), 'P0v3'), '1GB', '2GB')]",
+    "workspaceTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.OperationalInsights/workspaces'), createObject()))]",
+    "appInsightsTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Insights/components'), createObject()))]",
+    "dceTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Insights/dataCollectionEndpoints'), createObject()))]",
+    "dcrTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Insights/dataCollectionRules'), createObject()))]",
+    "storageTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Storage/storageAccounts'), createObject()))]",
+    "cosmosTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.DocumentDB/databaseAccounts'), createObject()))]",
+    "planTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Web/serverfarms'), createObject()))]",
+    "siteTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Web/sites'), createObject()))]",
+    "groupTags": "[union(parameters('tags'), coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Resources/resourceGroups'), createObject()))]",
     "logTableName": "SurgeRunnerLogs_CL",
     "logStreamName": "[format('Custom-{0}', variables('logTableName'))]",
     "logColumns": [
@@ -269,10 +292,20 @@
   },
   "resources": [
     {
+      "condition": "[not(empty(variables('groupTags')))]",
+      "type": "Microsoft.Resources/tags",
+      "apiVersion": "2024-03-01",
+      "name": "default",
+      "properties": {
+        "tags": "[union(coalesce(tryGet(resourceGroup(), 'tags'), createObject()), variables('groupTags'))]"
+      }
+    },
+    {
       "type": "Microsoft.OperationalInsights/workspaces",
       "apiVersion": "2023-09-01",
       "name": "[format('{0}-law', parameters('baseName'))]",
       "location": "[parameters('location')]",
+      "tags": "[variables('workspaceTags')]",
       "properties": {
         "sku": {
           "name": "PerGB2018"
@@ -285,6 +318,7 @@
       "apiVersion": "2020-02-02",
       "name": "[format('{0}-ai', parameters('baseName'))]",
       "location": "[parameters('location')]",
+      "tags": "[variables('appInsightsTags')]",
       "kind": "web",
       "properties": {
         "Application_Type": "web",
@@ -314,6 +348,7 @@
       "apiVersion": "2023-03-11",
       "name": "[format('{0}-dce', parameters('baseName'))]",
       "location": "[parameters('location')]",
+      "tags": "[variables('dceTags')]",
       "properties": {
         "networkAcls": {
           "publicNetworkAccess": "Enabled"
@@ -325,6 +360,7 @@
       "apiVersion": "2023-03-11",
       "name": "[format('{0}-logs-dcr', parameters('baseName'))]",
       "location": "[parameters('location')]",
+      "tags": "[variables('dcrTags')]",
       "properties": {
         "dataCollectionEndpointId": "[resourceId('Microsoft.Insights/dataCollectionEndpoints', format('{0}-dce', parameters('baseName')))]",
         "streamDeclarations": {
@@ -364,6 +400,7 @@
       "apiVersion": "2023-05-01",
       "name": "[variables('storageName')]",
       "location": "[parameters('location')]",
+      "tags": "[variables('storageTags')]",
       "kind": "StorageV2",
       "sku": {
         "name": "Standard_LRS"
@@ -400,6 +437,7 @@
       "apiVersion": "2024-05-15",
       "name": "[variables('cosmosName')]",
       "location": "[parameters('location')]",
+      "tags": "[variables('cosmosTags')]",
       "kind": "GlobalDocumentDB",
       "properties": {
         "databaseAccountOfferType": "Standard",
@@ -468,6 +506,7 @@
       "apiVersion": "2023-12-01",
       "name": "[parameters('planName')]",
       "location": "[parameters('location')]",
+      "tags": "[variables('planTags')]",
       "kind": "linux",
       "sku": {
         "name": "[parameters('planSku')]",
@@ -482,6 +521,7 @@
       "apiVersion": "2023-12-01",
       "name": "[parameters('webAppName')]",
       "location": "[parameters('location')]",
+      "tags": "[variables('siteTags')]",
       "kind": "app,linux",
       "identity": {
         "type": "SystemAssigned"
@@ -542,6 +582,7 @@
       "apiVersion": "2023-12-01",
       "name": "[format('{0}/{1}', parameters('webAppName'), variables('slots')[copyIndex()])]",
       "location": "[parameters('location')]",
+      "tags": "[variables('siteTags')]",
       "kind": "app,linux",
       "identity": {
         "type": "SystemAssigned"

@@ -25,6 +25,7 @@ if (-not $cosmos) {
 } else {
   Write-Kept "Cosmos DB account $($Config.CosmosAccountName)"
 }
+Add-SetupTag $cosmos.id "Cosmos DB account $($Config.CosmosAccountName)"
 
 foreach ($database in $Config.CosmosDatabases) {
   $exists = Invoke-Az cosmosdb sql database exists --resource-group $Config.ResourceGroup --account-name $Config.CosmosAccountName --name $database

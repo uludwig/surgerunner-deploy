@@ -22,6 +22,7 @@ if (-not $storage) {
   }
   Write-Kept "storage account $($Config.StorageAccountName)"
 }
+Add-SetupTag $storage.id "storage account $($Config.StorageAccountName)"
 
 # Containers through the management plane (container-rm), so Owner is enough:
 # no data-plane role or account key is needed to create them.

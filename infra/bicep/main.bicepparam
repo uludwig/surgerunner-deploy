@@ -12,6 +12,14 @@ param planSku = 'P1v3'
 param nodeVersion = 'NODE|24-lts'
 param jobTimezone = 'America/Los_Angeles'
 
+// Tags for every Azure resource the template creates and for the resource group (its existing
+// tags are kept). Your organisation's names and values, for example
+// { CostCenter: '1234', Owner: 'IT', Environment: 'Production' }. A redeployment sets each
+// resource's tags to exactly these, so change them here rather than in the portal.
+// tagsByResource adds tags for one resource type only, e.g. { 'Microsoft.Web/sites': { Tier: 'web' } }.
+param tags = {}
+param tagsByResource = {}
+
 // Step 1 of infra/MANUAL_SETUP.md: the SurgeRunner sign-in app registration's Application (client) ID.
 param clientId = '00000000-0000-0000-0000-000000000000'
 

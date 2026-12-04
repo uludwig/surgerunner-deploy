@@ -98,8 +98,11 @@ needs Owner.
 3. **Application code:** what your SurgeRunner contact told you. **From a GitHub repository (can
    be private)** asks for the repository as `owner/name`, exactly as they wrote it (capital
    letters matter); **From a package link** asks nothing.
-4. **Review + create → Create.** It takes 10 to 15 minutes, mostly Cosmos DB.
-5. When it says **Your deployment is complete**, click **Outputs** in the deployment's **left
+4. **Tags:** your organisation's tags, if it requires them. Choose **All resources** in the
+   resource column to tag everything the deployment creates, the resource group included. Names
+   may contain spaces and values may be empty.
+5. **Review + create → Create.** It takes 10 to 15 minutes, mostly Cosmos DB.
+6. When it says **Your deployment is complete**, click **Outputs** in the deployment's **left
    menu** (under Overview and Inputs) and copy the values from the table above. The portal's own
    **Next steps** section on that page only offers **Go to resource group**; the command for step 3
    is the `step3Command` output.

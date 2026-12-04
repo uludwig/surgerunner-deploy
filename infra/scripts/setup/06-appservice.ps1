@@ -23,6 +23,7 @@ if (-not $plan) {
     Write-Host "  ! The plan is $($plan.sku.name) and config.ps1 says $($Config.PlanSku). Nothing is resized; step 7 sizes DuckDB from the plan as it is. Run 'az appservice plan update --sku' yourself if you meant to change it." -ForegroundColor Yellow
   }
 }
+Add-SetupTag $plan.id "App Service plan $($Config.PlanName)"
 
 # ---- Web app ---------------------------------------------------------------
 $web = Get-ResourceInGroup 'webapp list' $Config.WebAppName
@@ -65,6 +66,8 @@ try {
       Invoke-AzQuiet resource update --resource-group $Config.ResourceGroup --namespace Microsoft.Web --parent $parent `
         --resource-type basicPublishingCredentialsPolicies --name $policy --set properties.allow=false
     }
+    $siteId = if ($slot) { "$($web.id)/slots/$slot" } else { $web.id }
+    Add-SetupTag $siteId $label
     Write-Updated "$label`: $($Config.NodeRuntime), HTTPS only, always on, HTTP/2, TLS 1.2, FTP off, startup 'npm start', health check /server/ready, container logs to file system, basic auth off, identity $($identity.principalId)"
   }
 } finally {

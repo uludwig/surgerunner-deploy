@@ -70,6 +70,12 @@ param githubRepository string = ''
 @description('GitHub environments the deploy workflows use; one federated credential each.')
 param githubEnvironments string[] = ['dev', 'staging', 'production']
 
+@description('Tags for every Azure resource azure.bicep creates and for the resource group, as name-value pairs. Entra objects (admin group, deploy app, role grants) cannot carry Azure tags.')
+param tags object = {}
+
+@description('Extra tags per resource type, merged over tags: {"Microsoft.Web/sites": {"Tier": "web"}}.')
+param tagsByResource object = {}
+
 var createAdminGroup = empty(adminGroupId)
 
 resource adminGroup 'Microsoft.Graph/groups@v1.0' = if (createAdminGroup) {
@@ -99,6 +105,8 @@ module azure './azure.bicep' = {
     jobTimezone: jobTimezone
     resolveAppPrincipals: resolveAppPrincipals
     githubRepository: githubRepository
+    tags: tags
+    tagsByResource: tagsByResource
   }
 }
 

@@ -143,7 +143,10 @@ Cosmos DB:
 
 The pipeline deploys under the name `surgerunner-azure`, so the commands below read its outputs.
 A slot switched to an app registration (MANUAL_SETUP.md 9a) goes into the `appRegistrationSites`
-variable as JSON, for example `["dev"]`, so a later run keeps its sign-in.
+variable as JSON, for example `["dev"]`, so a later run keeps its sign-in. Your organisation's tags go
+into the `tags` variable as a JSON object, for example
+`{"Application": "SurgeRunner", "IT Owner": "Jane Doe"}`: the resource group and every resource
+the template creates get them ([bicep/README.md](../bicep/README.md#tags)).
 
 ### 5. You do: the redirect URIs and the Graph permissions
 

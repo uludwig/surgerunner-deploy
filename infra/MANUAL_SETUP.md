@@ -127,6 +127,12 @@ The production, staging and dev hostnames are added to this registration at the 
 Azure portal → Resource groups → Create: name `rg-surgerunner`, the region you decided. Everything
 below goes in it.
 
+**Tags:** if your organisation requires tags, add them on each create form's **Tags** tab: the
+resource group, and in steps 3 to 6 the storage account, the Cosmos DB account, the Log Analytics
+workspace, Application Insights, the data collection endpoint and rule, the App Service plan, the
+web app and each slot (slot → **Tags**). The scripts do it from `Tags` in config.ps1, the Bicep
+from its `tags` parameter.
+
 ## 3. Storage account (the data lake)
 
 **Script:** [03-storage.ps1](scripts/setup/03-storage.ps1) does this step.
@@ -365,7 +371,7 @@ later and the site's Monitoring → Application Insights blade shows the agent a
 
 **Log shipping is optional too.** The four `AZURE_MONITOR_*` settings send the server's log lines
 to `SurgeRunnerLogs_CL`; without step 5, delete them from the paste. They are defaults: once an admin
-saves the Settings page, the values stored in Cosmos (Admin → Settings → "Ship logs to Log
+saves the App settings page, the values stored in Cosmos (Admin → App settings → "Ship logs to Log
 Analytics", Data collection endpoint, DCR immutable id, Stream name) win over these.
 
 ## 8. Role assignments for the three identities
@@ -582,7 +588,7 @@ By hand, in the order you do it:
    in PEM, as text or base64 on one line; a PFX file is not accepted. With a vault, store the PEM
    text as a secret and set the value to `@Microsoft.KeyVault(SecretUri=<secret uri>)`.
 8. **Check.** Sign in to the dev site and open Admin → Health: the `graph` check reads
-   `token acquired (client certificate)`. Admin → Settings shows the three values under Microsoft
+   `token acquired (client certificate)`. Admin → System shows the three values under Microsoft
    Graph (the certificate only as set or not set). Then start two small runs, which between them
    use every permission: a site inventory for one site, and a OneDrive report for one user who
    has shared something (the `LinkCreated` column is filled through SharePoint REST).
@@ -742,7 +748,7 @@ above. The link is a read-only download of one release, for example
 1. Open `https://<dev-host>`, sign in as a member of `SurgeRunner Admins`, accept the consent
    prompt for `access_as_user`. "Not an admin" means the group lookup failed: check `ADMIN_GROUP_ID`
    and that step 9 ran.
-2. Admin → Health: everything green. Admin → Settings: review Graph concurrency and unit
+2. Admin → Health: everything green. Admin → App settings: review Graph concurrency and unit
    concurrency (start low on P0v3).
 3. Runs → Start run → **OneDrive report**. Watch the units progress; the Explore page reads the
    results when the run completes.

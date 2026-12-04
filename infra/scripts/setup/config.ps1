@@ -11,6 +11,13 @@ $Config = [ordered]@{
   Location           = 'westus2'
   ResourceGroup      = 'rg-surgerunner'       # RESOURCE_GROUP in .github/workflows/deploy-*.yml
 
+  # Tags for the resource group and every resource steps 3 to 6 create, as name = value pairs.
+  # Your organisation's names and values; quote names with spaces, a value may be ''. Example:
+  #   Tags = [ordered]@{ Application = 'SurgeRunner'; Department = 'IT'; 'IT Owner' = 'Jane Doe'; RPO = '24' }
+  # Each run adds or updates these and keeps any other tags a resource has. Same as the
+  # Bicep's tags parameter (infra/bicep/README.md, "Tags").
+  Tags               = [ordered]@{}
+
   # ---- Step 1: Entra ID ----------------------------------------------------
   SignInAppName      = 'SurgeRunner'          # app registration the React client and the API share
   AdminGroupName     = 'surgerunner-admins'   # members may start runs and change settings

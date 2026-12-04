@@ -25,6 +25,8 @@ if (-not $component) {
   Write-Kept "Application Insights $($Config.AppInsightsName)"
 }
 $component = Invoke-Az monitor app-insights component show --app $Config.AppInsightsName --resource-group $Config.ResourceGroup
+Add-SetupTag $workspace.id "Log Analytics workspace $($Config.LogAnalyticsName)"
+Add-SetupTag $component.id "Application Insights $($Config.AppInsightsName)"
 
 # The server's own log lines go through the Logs Ingestion API
 # (src/utils/azuremonitortransport.ts): custom table <- DCR <- DCE.
@@ -50,6 +52,7 @@ if (-not $dce) {
 } else {
   Write-Kept "data collection endpoint $($Config.DceName)"
 }
+Add-SetupTag $dce.id "data collection endpoint $($Config.DceName)"
 
 # PUT is idempotent: the rule is brought in line with this definition on every run.
 $rule = @{
@@ -69,6 +72,7 @@ try {
 } finally { Remove-Item $file -ErrorAction SilentlyContinue }
 Write-Updated "data collection rule $($Config.DcrName) ($($Script:LogStream) -> $($Script:LogTable))"
 $dcr = Get-LogsDcr
+Add-SetupTag $dcr.id "data collection rule $($Config.DcrName)"
 
 Write-Host ''
 Write-Value 'appinsights-connection-string' $component.connectionString

@@ -65,6 +65,12 @@ param githubRepository string = ''
 @description('Where the published templates live; the next-step output points at entraTemplate.json there.')
 param deployRepoBaseUrl string = 'https://raw.githubusercontent.com/uludwig/surgerunner-deploy/main'
 
+@description('Tags for every Azure resource this template creates and for the resource group, as name-value pairs, for example {"CostCenter": "1234", "Owner": "IT"}. A redeployment sets each resource\'s tags to exactly these (the resource group keeps tags it already has), so keep them in the parameters rather than adding them by hand.')
+param tags object = {}
+
+@description('Extra tags per resource type, merged over tags for that type, in the shape the portal wizard\'s Tags step returns: {"Microsoft.Web/sites": {"Tier": "web"}}. The web app\'s slots take the Microsoft.Web/sites entry.')
+param tagsByResource object = {}
+
 var slots = ['dev', 'staging']
 var lakeZones = ['raw', 'curated', 'latest']
 var cosmosDatabases = ['${baseName}-prod', '${baseName}-staging', '${baseName}-dev']
@@ -83,18 +89,40 @@ var storageName = empty(storageAccountName) ? take(toLower('${baseName}lake${uni
 var cosmosName = empty(cosmosAccountName) ? toLower('${baseName}-cosmos-${uniqueString(resourceGroup().id)}') : cosmosAccountName
 var duckdbMemoryLimit = planSku == 'P0v3' ? '1GB' : '2GB'
 
+// Tags per resource type: tags, then that type's entry in tagsByResource. Sub-resources (Cosmos
+// databases and containers, lake containers, the log table) and role assignments carry none,
+// the same as infra/scripts/setup (Add-SetupTags in common.ps1).
+var workspaceTags = union(tags, tagsByResource[?'Microsoft.OperationalInsights/workspaces'] ?? {})
+var appInsightsTags = union(tags, tagsByResource[?'Microsoft.Insights/components'] ?? {})
+var dceTags = union(tags, tagsByResource[?'Microsoft.Insights/dataCollectionEndpoints'] ?? {})
+var dcrTags = union(tags, tagsByResource[?'Microsoft.Insights/dataCollectionRules'] ?? {})
+var storageTags = union(tags, tagsByResource[?'Microsoft.Storage/storageAccounts'] ?? {})
+var cosmosTags = union(tags, tagsByResource[?'Microsoft.DocumentDB/databaseAccounts'] ?? {})
+var planTags = union(tags, tagsByResource[?'Microsoft.Web/serverfarms'] ?? {})
+var siteTags = union(tags, tagsByResource[?'Microsoft.Web/sites'] ?? {})
+var groupTags = union(tags, tagsByResource[?'Microsoft.Resources/resourceGroups'] ?? {})
+
+// The resource group: its own tags are kept and these added (or changed), the way the scripts'
+// step 2 does it. Skipped when there is nothing to add.
+resource groupTagging 'Microsoft.Resources/tags@2024-03-01' = if (!empty(groupTags)) {
+  name: 'default'
+  properties: { tags: union(resourceGroup().?tags ?? {}, groupTags) }
+}
+
 // ---------------------------------------------------------------------------
 // Step 5: monitoring
 // ---------------------------------------------------------------------------
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: '${baseName}-law'
   location: location
+  tags: workspaceTags
   properties: { sku: { name: 'PerGB2018' }, retentionInDays: 30 }
 }
 
 resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
   name: '${baseName}-ai'
   location: location
+  tags: appInsightsTags
   kind: 'web'
   properties: { Application_Type: 'web', WorkspaceResourceId: logAnalytics.id }
 }
@@ -127,12 +155,14 @@ resource logTable 'Microsoft.OperationalInsights/workspaces/tables@2022-10-01' =
 resource logsDce 'Microsoft.Insights/dataCollectionEndpoints@2023-03-11' = {
   name: '${baseName}-dce'
   location: location
+  tags: dceTags
   properties: { networkAcls: { publicNetworkAccess: 'Enabled' } }
 }
 
 resource logsDcr 'Microsoft.Insights/dataCollectionRules@2023-03-11' = {
   name: '${baseName}-logs-dcr'
   location: location
+  tags: dcrTags
   properties: {
     dataCollectionEndpointId: logsDce.id
     streamDeclarations: { '${logStreamName}': { columns: logColumns } }
@@ -148,6 +178,7 @@ resource logsDcr 'Microsoft.Insights/dataCollectionRules@2023-03-11' = {
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: storageName
   location: location
+  tags: storageTags
   kind: 'StorageV2'
   sku: { name: 'Standard_LRS' }
   properties: {
@@ -174,6 +205,7 @@ resource lakeContainers 'Microsoft.Storage/storageAccounts/blobServices/containe
 resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
   name: cosmosName
   location: location
+  tags: cosmosTags
   kind: 'GlobalDocumentDB'
   properties: {
     databaseAccountOfferType: 'Standard'
@@ -209,6 +241,7 @@ resource cosmosContainerResources 'Microsoft.DocumentDB/databaseAccounts/sqlData
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
   name: planName
   location: location
+  tags: planTags
   kind: 'linux'
   sku: { name: planSku, tier: 'PremiumV3' }
   properties: { reserved: true }
@@ -278,6 +311,7 @@ resource currentSlotSettings 'Microsoft.Web/sites/slots/config@2023-12-01' exist
 resource web 'Microsoft.Web/sites@2023-12-01' = {
   name: webAppName
   location: location
+  tags: siteTags
   kind: 'app,linux'
   identity: { type: 'SystemAssigned' }
   properties: {
@@ -324,6 +358,7 @@ resource webSlots 'Microsoft.Web/sites/slots@2023-12-01' = [for (slot, i) in slo
   parent: web
   name: slot
   location: location
+  tags: siteTags
   kind: 'app,linux'
   identity: { type: 'SystemAssigned' }
   properties: {

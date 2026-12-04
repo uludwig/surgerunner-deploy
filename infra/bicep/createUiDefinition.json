@@ -183,6 +183,36 @@
         ]
       },
       {
+        "name": "tags",
+        "label": "Tags",
+        "elements": [
+          {
+            "name": "tagsNote",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": true,
+            "options": {
+              "icon": "Info",
+              "text": "Add your organisation's tags (for example Application, Department, IT Owner, Compliance). Choose All resources to tag everything this deployment creates; pick a resource type to add tags for that type only. The resource group keeps the tags it already has and gets the ones chosen for it or for all resources. Microsoft Entra objects (app registrations, permission grants) cannot carry Azure tags."
+            }
+          },
+          {
+            "name": "tagsByResource",
+            "type": "Microsoft.Common.TagsByResource",
+            "resources": [
+              "Microsoft.Resources/resourceGroups",
+              "Microsoft.Web/serverfarms",
+              "Microsoft.Web/sites",
+              "Microsoft.Storage/storageAccounts",
+              "Microsoft.DocumentDB/databaseAccounts",
+              "Microsoft.OperationalInsights/workspaces",
+              "Microsoft.Insights/components",
+              "Microsoft.Insights/dataCollectionEndpoints",
+              "Microsoft.Insights/dataCollectionRules"
+            ]
+          }
+        ]
+      },
+      {
         "name": "afterwards",
         "label": "After deployment",
         "elements": [
@@ -209,7 +239,8 @@
       "storageAccountName": "",
       "cosmosAccountName": "",
       "codeDelivery": "[steps('release').codeDelivery]",
-      "githubRepository": "[if(equals(steps('release').codeDelivery, 'github'), steps('release').githubRepository, '')]"
+      "githubRepository": "[if(equals(steps('release').codeDelivery, 'github'), steps('release').githubRepository, '')]",
+      "tagsByResource": "[steps('tags').tagsByResource]"
     }
   }
 }

@@ -17,3 +17,4 @@ if ($exists) {
   Invoke-AzQuiet group create --name $Config.ResourceGroup --location $Config.Location
   Write-Created "resource group $($Config.ResourceGroup) in $($Config.Location)"
 }
+Add-SetupTag (Invoke-Az group show --name $Config.ResourceGroup).id "resource group $($Config.ResourceGroup)"
