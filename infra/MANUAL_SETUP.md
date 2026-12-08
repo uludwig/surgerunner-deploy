@@ -107,6 +107,10 @@ Entra admin center (entra.microsoft.com) → Identity → Applications → App r
    validates tokens for `api://<client-id>`.
 4. API permissions: leave the default delegated `User.Read`. Nothing else is needed here; the
    server's own Graph access comes from managed identity in step 9.
+   **In a tenant that does not let users consent to applications** (the first sign-in would show
+   "Approval required"): Add a permission → My APIs → `SurgeRunner` → `access_as_user` → Add
+   permissions, then **Grant admin consent for <tenant>** (Application Administrator). Both
+   `User.Read` and `access_as_user` must show a green tick.
 5. Optional: **App roles** → Create app role `SurgeRunner.Admin`, allowed member types
    Applications. Only needed if a daemon will call the API with its own token.
 6. Groups → New group: type Security, name `SurgeRunner Admins`, add the people who may use
@@ -757,6 +761,11 @@ above. The link is a read-only download of one release, for example
    and dev can, staging never does.
 
 ## Later
+
+- **Restrict the site to your own addresses** (optional): App Service access restrictions, per
+  slot, with the Advanced tool site left open for deployments. Steps and what the deploy
+  workflows do about it (`scripts/wait-ready.sh`): [deploy-repo/README.md](../README.md),
+  "Optional: restrict the site to your network".
 
 - **Power BI:** the dataset, workspace and refresh are set up from
   powerbi/README.md once a run has published `latest/` (any OneDrive report run, even for one user, does).

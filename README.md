@@ -133,6 +133,20 @@ Microsoft Graph and SharePoint permissions.
 Entra admin center → **App registrations** → `SurgeRunner` → **Authentication** → under
 **Single-page application**, **Add URI** three times: `https://<prodHost>`,
 `https://<stagingHost>` and `https://<devHost>`, with the values from the Outputs. **Save.**
+Without them sign-in stops with `AADSTS900971: No reply address provided`.
+
+**If your tenant does not let users consent to applications** (Enterprise applications →
+Consent and permissions → "Do not allow user consent", or consent limited to verified
+publishers), approve the sign-in app once for everyone, as an Application Administrator. Still on
+the `SurgeRunner` app registration:
+
+1. **API permissions.** `Microsoft Graph → User.Read` (Delegated) is listed by default.
+2. **Add a permission → My APIs → `SurgeRunner` → `access_as_user` → Add permissions.**
+3. **Grant admin consent for `<your organisation>`** and confirm: both rows show a green tick.
+
+Without this, the first sign-in shows **Approval required** instead of the application. Both
+permissions are needed: `User.Read` signs the person in, `access_as_user` lets the page call the
+SurgeRunner server as them. Neither gives SurgeRunner access to any data.
 
 ## Step 5. Install the application
 
@@ -156,13 +170,49 @@ To update later, run the same command with the new release's link.
 ## Step 6. Sign in
 
 Open `https://<prodHost>` (after a GitHub install, your contact may point you at the dev site
-first), sign in as a member of the admin group, accept the consent prompt, and open
+first), sign in as a member of the admin group, accept the consent prompt (there is none after
+the admin consent in step 4), and open
 **Admin → Health**: every line should be green. `cosmos` or `lake` not ready in the first minutes
 is the step 2 role assignments still taking effect, and clears on its own; `graph` not ready means
 step 3 has not run. Then **Runs → Start run → OneDrive report** for a first run.
 
 Optional: web app → **Monitoring → Application Insights → Turn on**, select the existing
 `<prefix>-ai`, **Apply**, and the same on each slot, for request-level telemetry.
+
+## Optional: restrict the site to your network
+
+Everything in SurgeRunner already needs an Entra sign-in and membership of the admin group. To
+also make the site answer only from your own addresses (office, VPN egress), use App Service
+**access restrictions**. They cost nothing, work on every plan, and are set **per slot**: a swap
+does not carry them, so do the web app and each slot.
+
+Portal: web app → **Networking** → **Public network access** → **Enabled from select virtual
+networks and IP addresses**:
+
+1. **Site access and rules → Add**: name (for example `office`), action **Allow**, priority
+   `100`, type **IPv4**, your address block in CIDR form (for example `203.0.113.0/24`). One rule
+   per block.
+2. **Unmatched rule action: Deny.**
+3. **Advanced tool site** tab: leave **Use main site rules** unticked and its unmatched rule
+   action on **Allow**. Deployments arrive through this second address; it accepts only Azure
+   sign-ins with a role on the web app.
+4. **Save**, then repeat under **Deployment slots → staging** and **dev**.
+
+Or in Cloud Shell (Bash or PowerShell, one line each; add `--slot staging` and `--slot dev` for
+the slots):
+
+```bash
+az webapp config access-restriction add -g <resource group> -n <web app> --rule-name office --action Allow --ip-address 203.0.113.0/24 --priority 100
+az webapp config access-restriction set -g <resource group> -n <web app> --default-action Deny --use-same-restrictions-for-scm-site false
+az webapp config access-restriction show -g <resource group> -n <web app>
+```
+
+From outside those addresses the site then answers `403`. The App Service health check is not
+affected. With a GitHub install, the deploy and swap workflows check the site after each
+deployment: when they meet the `403` they add an Allow rule named `github-runner` for the
+runner's own address to that slot and remove it when the check ends (a few minutes; the deploy
+identity's role covers it). With Harness or another runner of your own, allow its outbound
+address in step 1 instead.
 
 ## Other ways to set up
 

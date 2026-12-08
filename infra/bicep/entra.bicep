@@ -102,6 +102,9 @@ resource deployServicePrincipal 'Microsoft.Graph/servicePrincipals@v1.0' = if (c
 
 // One credential per GitHub environment: GitHub mints a token for a run in
 // that environment and Entra exchanges it for this identity. No secret.
+// One at a time: Graph refuses simultaneous writes to one application
+// ("Request contains a property with duplicate values").
+@batchSize(1)
 resource deployFederatedCredentials 'Microsoft.Graph/applications/federatedIdentityCredentials@v1.0' = [for env in githubEnvironments: if (createGitHubDeployIdentity) {
   name: '${deployApp!.uniqueName}/github-${env}'
   description: 'GitHub Actions, ${githubRepository}, environment ${env}'
