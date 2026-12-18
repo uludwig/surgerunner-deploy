@@ -211,8 +211,10 @@ From outside those addresses the site then answers `403`. The App Service health
 affected. With a GitHub install, the deploy and swap workflows check the site after each
 deployment: when they meet the `403` they add an Allow rule named `github-runner` for the
 runner's own address to that slot and remove it when the check ends (a few minutes; the deploy
-identity's role covers it). With Harness or another runner of your own, allow its outbound
-address in step 1 instead.
+identity's role covers it). If you restrict the Advanced tool (SCM) site as well, the deploy
+workflows add a rule named `github-runner-deploy` for the runner to it before uploading the
+package and remove it right after. With Harness or another runner of your own, allow its
+outbound address in step 1 instead.
 
 ## Other ways to set up
 

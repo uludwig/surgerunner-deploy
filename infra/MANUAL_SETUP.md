@@ -763,8 +763,9 @@ above. The link is a read-only download of one release, for example
 ## Later
 
 - **Restrict the site to your own addresses** (optional): App Service access restrictions, per
-  slot, with the Advanced tool site left open for deployments. Steps and what the deploy
-  workflows do about it (`scripts/wait-ready.sh`): [deploy-repo/README.md](../README.md),
+  slot, preferably with the Advanced tool site left open for deployments. Steps and what the
+  deploy workflows do about it (`scripts/wait-ready.sh`, `scripts/deploy-access.sh` for a
+  restricted Advanced tool site): [deploy-repo/README.md](../README.md),
   "Optional: restrict the site to your network".
 
 - **Power BI:** the dataset, workspace and refresh are set up from
